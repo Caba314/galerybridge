@@ -2253,7 +2253,21 @@ final class SyncEngine: ObservableObject {
         }
     }
 
+    private var isProPlanActive: Bool {
+        guard let creds = credentials ?? KeychainStore.load() else { return false }
+        let relay = creds.relayBaseUrl?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return !relay.isEmpty && !(creds.e2eeKeyHex?.isEmpty ?? true)
+    }
+
     private func performBackgroundHandoff() async {
+        // Free-tier policy: both devices must remain open and awake during local Wi-Fi backup.
+        // Background URLSession handoff (screen-off 24/7 sync) is exclusive to GaleryBridge Pro.
+        guard isProPlanActive else {
+            syncTask?.cancel()
+            statusMessage = "Plan Gratuito: mantén ambos dispositivos encendidos para continuar (activa Pro para respaldo 24/7 en segundo plano)."
+            return
+        }
+
         isBackgroundTransferMode = true
 
         // Give active foreground chunk puts a brief moment to settle into background jobs cleanly.

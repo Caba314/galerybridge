@@ -9,34 +9,47 @@ import com.google.android.gms.ads.appopen.AppOpenAd
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Coordinates the optional Free-tier Google AdMob App Open Ad.
+ * Coordinates Free vs Pro gating and optional Free-tier Google AdMob App Open Ads.
  *
- * Policy & privacy compliance:
- * - Only runs for Free-tier users; Pro users (valid GB- license or master token) never initialize MobileAds.
- * - Only eligible on app open (NEVER on app exit, complying with AdMob & Google Play policies).
- * - Throttled to at most once every 30 minutes so it never disrupts backups.
+ * Security & policy compliance:
+ * - Pro status requires BOTH a non-blank Relay token AND server-side verification (`pro_verified`),
+ *   which is set only on HTTP 200 from `/v1/license/status` or WebSocket 101 from `/v1/tunnel/register`,
+ *   and cleared immediately on HTTP 401 Unauthorized.
+ * - Free users cannot use 24/7 background WakeLocks, boot auto-start, or Relay E2EE tunnels;
+ *   both devices must remain awake and open on local Wi-Fi during backups.
+ * - App Open Ads run ONLY for Free users, at most once every 30 minutes, NEVER on app exit.
  */
 object AdGateController {
     private const val PREFS_NAME = "galerybridge_ad_gate"
     private const val KEY_LAST_SHOWN_MS = "last_app_open_ad_ms"
+    private const val KEY_PRO_VERIFIED = "pro_verified"
+    private const val KEY_PRO_VERIFIED_TOKEN = "pro_verified_token"
     private const val MIN_INTERVAL_MS = 30L * 60L * 1000L // 30 minutes
 
-    // Replace with your real AdMob App Open Ad Unit ID (ca-app-pub-7554499920099394/XXXXXXXXXX)
-    // once created in AdMob -> Bloques de anuncios -> Apertura de app.
-    // Leaving blank keeps ads silent until your real Ad Unit ID is set.
     const val ADMOB_APP_OPEN_AD_UNIT_ID: String = "ca-app-pub-7554499920099394/3875622550"
 
     private val sdkInitialized = AtomicBoolean(false)
     private val isLoading = AtomicBoolean(false)
 
-    fun isProActive(store: PixelVaultStore): Boolean {
+    fun setProVerified(context: Context, token: String, verified: Boolean) {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit()
+            .putBoolean(KEY_PRO_VERIFIED, verified)
+            .putString(KEY_PRO_VERIFIED_TOKEN, if (verified) token.trim() else "")
+            .apply()
+    }
+
+    fun isProActive(context: Context, store: PixelVaultStore): Boolean {
         val url = store.getRelayUrl().trim()
         val token = store.getRelayToken().trim()
-        return url.isNotBlank() && token.isNotBlank()
+        if (url.isBlank() || token.isBlank()) return false
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getBoolean(KEY_PRO_VERIFIED, false) &&
+            prefs.getString(KEY_PRO_VERIFIED_TOKEN, "") == token
     }
 
     fun maybeShowAppOpenAd(activity: Activity, store: PixelVaultStore) {
-        if (isProActive(store)) return
+        if (isProActive(activity, store)) return
         if (ADMOB_APP_OPEN_AD_UNIT_ID.isBlank()) return
 
         val prefs = activity.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -58,7 +71,7 @@ object AdGateController {
             object : AppOpenAd.AppOpenAdLoadCallback() {
                 override fun onAdLoaded(ad: AppOpenAd) {
                     isLoading.set(false)
-                    if (activity.isFinishing || activity.isDestroyed || isProActive(store)) return
+                    if (activity.isFinishing || activity.isDestroyed || isProActive(activity, store)) return
                     prefs.edit().putLong(KEY_LAST_SHOWN_MS, System.currentTimeMillis()).apply()
                     ad.show(activity)
                 }

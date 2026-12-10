@@ -32,6 +32,8 @@ class RelayTunnelClient(
     private val pixelId: String,
     private val relayToken: String,
     private val onRelayedStream: (InputStream, OutputStream) -> Unit,
+    private val onAuthorized: () -> Unit = {},
+    private val onUnauthorized: () -> Unit = {},
 ) {
     companion object {
         private const val TAG = "PixelVaultRelay"
@@ -99,6 +101,7 @@ class RelayTunnelClient(
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 reconnectDelaySec = 2L
                 Log.i(TAG, "Relay tunnel connected for pixelId=$pixelId")
+                runCatching { onAuthorized() }
             }
 
             override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
@@ -120,6 +123,12 @@ class RelayTunnelClient(
                 Log.w(TAG, "Relay tunnel failed: ${t.message}")
                 if (activeWebSocket === webSocket) activeWebSocket = null
                 closeAllStreams()
+                if (response?.code == 401) {
+                    Log.w(TAG, "Relay license unauthorized (401); halting reconnect loop")
+                    stopped.set(true)
+                    runCatching { onUnauthorized() }
+                    return
+                }
                 scheduleReconnect()
             }
         })

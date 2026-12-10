@@ -230,6 +230,12 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (DeviceRoleStore.getRole(this) == AppRole.RECEIVER &&
+            !DeviceRoleStore.isReceiverManuallyStopped(this) &&
+            !receiverStore.getSnapshot().serverRunning
+        ) {
+            ensureReceiverStartup()
+        }
         renderActiveScreen()
         AdGateController.maybeShowAppOpenAd(this, receiverStore)
     }
@@ -240,6 +246,18 @@ class MainActivity : Activity() {
         receiverStore.removeListener(receiverListener)
         senderStore.removeListener(senderListener)
         stopSenderDiscovery()
+        // Free-tier policy: both devices must stay awake and open simultaneously during backup.
+        // Pro users keep 24/7 screen-off background service + WakeLocks active.
+        if (DeviceRoleStore.getRole(this) == AppRole.RECEIVER &&
+            !AdGateController.isProActive(this, receiverStore) &&
+            receiverStore.getSnapshot().serverRunning
+        ) {
+            runCatching {
+                startService(Intent(this, ReceiverService::class.java).apply {
+                    action = ReceiverService.ACTION_STOP
+                })
+            }
+        }
     }
 
     override fun onDestroy() {
@@ -977,18 +995,18 @@ class MainActivity : Activity() {
 
         container.addView(OledGlassUi.sectionHeader(this, "Plan y licencia"))
         val proCard = OledGlassUi.glassCard(this)
-        val isPro = AdGateController.isProActive(receiverStore)
+        val isPro = AdGateController.isProActive(this, receiverStore)
         proCard.addView(OledGlassUi.statusPill(
             this,
-            if (isPro) "Pro activo · Relay 24/7" else "Plan Gratuito · Wi-Fi local",
+            if (isPro) "Pro activo · 24/7 + Relay" else "Plan Gratuito · Pantalla activa",
             if (isPro) OledGlassUi.ACCENT_GREEN else OledGlassUi.ACCENT_CYAN,
         ))
         proCard.addView(OledGlassUi.bodyText(
             this,
             if (isPro) {
-                "Respaldo remoto E2EE 24/7 y experiencia sin anuncios activos."
+                "Respaldo 24/7 con pantalla apagada, Relay E2EE y experiencia sin anuncios activos."
             } else {
-                "Wi-Fi local gratis ilimitado. Ingresa una licencia Pro (GB-...) para activar Relay E2EE 24/7 sin anuncios."
+                "Wi-Fi local gratis con ambos dispositivos encendidos. Activa Pro (GB-...) para respaldo 24/7 en segundo plano y Relay E2EE sin anuncios."
             },
             OledGlassUi.TEXT_SECONDARY,
             13f,
@@ -1024,12 +1042,15 @@ class MainActivity : Activity() {
                     }.getOrDefault(false)
                     mainHandler.post {
                         if (ok) {
+                            AdGateController.setProVerified(this@MainActivity, rawKey, true)
                             receiverStore.updateRelayConfig(relayBase, rawKey)
                             if (snap.serverRunning) {
                                 val restartIntent = Intent(this@MainActivity, ReceiverService::class.java).apply {
                                     action = ReceiverService.ACTION_RESTART
                                 }
                                 startForegroundService(restartIntent)
+                            } else {
+                                ensureReceiverStartup()
                             }
                             clearInputFocus()
                             renderActiveScreen()
@@ -1039,6 +1060,7 @@ class MainActivity : Activity() {
                                 android.widget.Toast.LENGTH_LONG,
                             ).show()
                         } else {
+                            AdGateController.setProVerified(this@MainActivity, "", false)
                             android.widget.Toast.makeText(
                                 this@MainActivity,
                                 "Licencia inválida o vencida.",

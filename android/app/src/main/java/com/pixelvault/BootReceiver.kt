@@ -48,6 +48,10 @@ class BootReceiver : BroadcastReceiver() {
         when (DeviceRoleStore.getRole(context)) {
             AppRole.RECEIVER -> {
                 if (DeviceRoleStore.isReceiverManuallyStopped(context)) return
+                if (!AdGateController.isProActive(context, PixelVaultStore.getInstance(context))) {
+                    Log.i(TAG, "Skipping background auto-start in Free tier (requires Pro)")
+                    return
+                }
                 val hasStoragePermission = Build.VERSION.SDK_INT > Build.VERSION_CODES.Q ||
                     context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
                     PackageManager.PERMISSION_GRANTED

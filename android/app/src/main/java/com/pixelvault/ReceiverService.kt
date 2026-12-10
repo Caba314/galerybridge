@@ -112,14 +112,16 @@ class ReceiverService : Service() {
 
         if (!started) {
             started = true
-            acquireConnectivityLocks()
+            if (AdGateController.isProActive(this, store)) {
+                acquireConnectivityLocks()
+            }
             registerNetworkCallback()
             runOnWorker { startReceiverPipeline() }
             startRetentionScheduler()
         } else {
             runOnWorker { ensureReceiverHealthy() }
         }
-        return START_STICKY
+        return if (AdGateController.isProActive(this, store)) START_STICKY else START_NOT_STICKY
     }
 
     override fun onTimeout(startId: Int, fgsType: Int) {
@@ -133,7 +135,8 @@ class ReceiverService : Service() {
     override fun onTaskRemoved(rootIntent: Intent?) {
         if (!explicitStopRequested &&
             android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S &&
-            DeviceRoleStore.getRole(this) == AppRole.RECEIVER
+            DeviceRoleStore.getRole(this) == AppRole.RECEIVER &&
+            AdGateController.isProActive(this, store)
         ) {
             scheduleSelfRestart()
         }
@@ -159,7 +162,10 @@ class ReceiverService : Service() {
             preserveError = true,
         )
         worker.shutdownNow()
-        if (!explicitStopRequested && DeviceRoleStore.getRole(this) == AppRole.RECEIVER) {
+        if (!explicitStopRequested &&
+            DeviceRoleStore.getRole(this) == AppRole.RECEIVER &&
+            AdGateController.isProActive(this, store)
+        ) {
             scheduleSelfRestart()
         }
         super.onDestroy()
@@ -257,15 +263,25 @@ class ReceiverService : Service() {
 
     private fun startRelayTunnelIfConfigured() {
         stopRelayTunnel()
-        val relayUrl = store.getRelayUrl()
-        if (relayUrl.isBlank() || isDestroyed) return
+        val relayUrl = store.getRelayUrl().trim()
+        val relayToken = store.getRelayToken().trim()
+        if (relayUrl.isBlank() || relayToken.isBlank() || isDestroyed) return
         val client = RelayTunnelClient(
             relayBaseUrl = relayUrl,
             pixelId = store.pixelId,
-            relayToken = store.getRelayToken(),
-        ) { input, output ->
-            httpServer?.handleRelayedStream(input, output)
-        }
+            relayToken = relayToken,
+            onRelayedStream = { input, output ->
+                httpServer?.handleRelayedStream(input, output)
+            },
+            onAuthorized = {
+                AdGateController.setProVerified(applicationContext, relayToken, true)
+                acquireConnectivityLocks()
+            },
+            onUnauthorized = {
+                AdGateController.setProVerified(applicationContext, relayToken, false)
+                releaseConnectivityLocks()
+            },
+        )
         relayClient = client
         client.start()
     }
@@ -277,7 +293,9 @@ class ReceiverService : Service() {
 
     private fun ensureReceiverHealthy() {
         if (isDestroyed || !started || explicitStopRequested) return
-        ensureLocksHeld()
+        if (AdGateController.isProActive(this, store)) {
+            ensureLocksHeld()
+        }
         val srv = httpServer
         if (srv == null || srv.boundPort <= 0) {
             Log.w(TAG, "Watchdog detected stopped HTTP server; restarting pipeline")
