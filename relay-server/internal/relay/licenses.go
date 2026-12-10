@@ -1,0 +1,201 @@
+package relay
+
+import (
+	"crypto/rand"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+)
+
+const licenseAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" // avoids 0/O/1/I confusion
+
+// LicenseRecord represents a single GaleryBridge Pro Relay license.
+type LicenseRecord struct {
+	Key       string    `json:"key"`
+	Plan      string    `json:"plan"` // "monthly", "yearly", "founder"
+	Note      string    `json:"note,omitempty"`
+	CreatedAt time.Time `json:"createdAt"`
+	ExpiresAt time.Time `json:"expiresAt"`
+	Active    bool      `json:"active"`
+}
+
+// LicenseStore manages Pro Relay licenses with atomic JSON file persistence.
+type LicenseStore struct {
+	mu       sync.RWMutex
+	filePath string
+	items    map[string]LicenseRecord
+}
+
+// NewLicenseStore loads existing licenses from filePath (if present) or starts empty.
+func NewLicenseStore(filePath string) *LicenseStore {
+	s := &LicenseStore{
+		filePath: strings.TrimSpace(filePath),
+		items:    make(map[string]LicenseRecord),
+	}
+	if s.filePath != "" {
+		s.load()
+	}
+	return s
+}
+
+func (s *LicenseStore) load() {
+	raw, err := os.ReadFile(s.filePath)
+	if err != nil {
+		return
+	}
+	var list []LicenseRecord
+	if err := json.Unmarshal(raw, &list); err != nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, rec := range list {
+		k := normalizeLicenseKey(rec.Key)
+		if k != "" {
+			rec.Key = k
+			s.items[k] = rec
+		}
+	}
+}
+
+func (s *LicenseStore) persistLocked() error {
+	if s.filePath == "" {
+		return nil
+	}
+	dir := filepath.Dir(s.filePath)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	list := make([]LicenseRecord, 0, len(s.items))
+	for _, rec := range s.items {
+		list = append(list, rec)
+	}
+	sort.Slice(list, func(i, j int) bool {
+		return list[i].CreatedAt.Before(list[j].CreatedAt)
+	})
+	raw, err := json.MarshalIndent(list, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp := s.filePath + ".tmp"
+	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, s.filePath)
+}
+
+func normalizeLicenseKey(raw string) string {
+	return strings.ToUpper(strings.TrimSpace(raw))
+}
+
+func generateLicenseKey() (string, error) {
+	buf := make([]byte, 12)
+	if _, err := rand.Read(buf); err != nil {
+		return "", err
+	}
+	chars := make([]byte, 12)
+	for i, b := range buf {
+		chars[i] = licenseAlphabet[int(b)%len(licenseAlphabet)]
+	}
+	return fmt.Sprintf("GB-%s-%s-%s", string(chars[0:4]), string(chars[4:8]), string(chars[8:12])), nil
+}
+
+// Create generates and persists a new active Pro license.
+func (s *LicenseStore) Create(plan string, days int, note string) (LicenseRecord, error) {
+	if days <= 0 {
+		switch strings.ToLower(strings.TrimSpace(plan)) {
+		case "yearly", "founder":
+			days = 365
+		default:
+			days = 31
+		}
+	}
+	cleanPlan := strings.ToLower(strings.TrimSpace(plan))
+	if cleanPlan == "" {
+		cleanPlan = "monthly"
+	}
+
+	key, err := generateLicenseKey()
+	if err != nil {
+		return LicenseRecord{}, err
+	}
+	now := time.Now().UTC()
+	rec := LicenseRecord{
+		Key:       key,
+		Plan:      cleanPlan,
+		Note:      strings.TrimSpace(note),
+		CreatedAt: now,
+		ExpiresAt: now.Add(time.Duration(days) * 24 * time.Hour),
+		Active:    true,
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.items[key] = rec
+	if err := s.persistLocked(); err != nil {
+		delete(s.items, key)
+		return LicenseRecord{}, err
+	}
+	return rec, nil
+}
+
+// Validate checks whether token matches an active, non-expired Pro license.
+func (s *LicenseStore) Validate(token string, now time.Time) (LicenseRecord, bool) {
+	if s == nil {
+		return LicenseRecord{}, false
+	}
+	k := normalizeLicenseKey(token)
+	if !strings.HasPrefix(k, "GB-") {
+		return LicenseRecord{}, false
+	}
+	s.mu.RLock()
+	rec, ok := s.items[k]
+	s.mu.RUnlock()
+	if !ok || !rec.Active {
+		return LicenseRecord{}, false
+	}
+	if !rec.ExpiresAt.IsZero() && now.After(rec.ExpiresAt) {
+		return LicenseRecord{}, false
+	}
+	return rec, true
+}
+
+// Revoke disables an existing Pro license key.
+func (s *LicenseStore) Revoke(key string) bool {
+	if s == nil {
+		return false
+	}
+	k := normalizeLicenseKey(key)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	rec, ok := s.items[k]
+	if !ok {
+		return false
+	}
+	rec.Active = false
+	s.items[k] = rec
+	_ = s.persistLocked()
+	return true
+}
+
+// List returns all license records sorted by creation time descending.
+func (s *LicenseStore) List() []LicenseRecord {
+	if s == nil {
+		return nil
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make([]LicenseRecord, 0, len(s.items))
+	for _, rec := range s.items {
+		out = append(out, rec)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return out[i].CreatedAt.After(out[j].CreatedAt)
+	})
+	return out
+}

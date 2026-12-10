@@ -231,6 +231,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         renderActiveScreen()
+        AdGateController.maybeShowAppOpenAd(this, receiverStore)
     }
 
     override fun onStop() {
@@ -973,6 +974,82 @@ class MainActivity : Activity() {
             }
         })
         container.addView(cleanupCard)
+
+        container.addView(OledGlassUi.sectionHeader(this, "Plan y licencia"))
+        val proCard = OledGlassUi.glassCard(this)
+        val isPro = AdGateController.isProActive(receiverStore)
+        proCard.addView(OledGlassUi.statusPill(
+            this,
+            if (isPro) "Pro activo · Relay 24/7" else "Plan Gratuito · Wi-Fi local",
+            if (isPro) OledGlassUi.ACCENT_GREEN else OledGlassUi.ACCENT_CYAN,
+        ))
+        proCard.addView(OledGlassUi.bodyText(
+            this,
+            if (isPro) {
+                "Respaldo remoto E2EE 24/7 y experiencia sin anuncios activos."
+            } else {
+                "Wi-Fi local gratis ilimitado. Ingresa una licencia Pro (GB-...) para activar Relay E2EE 24/7 sin anuncios."
+            },
+            OledGlassUi.TEXT_SECONDARY,
+            13f,
+        ).apply {
+            setPadding(0, OledGlassUi.dp(this@MainActivity, 8), 0, OledGlassUi.dp(this@MainActivity, 8))
+        })
+        if (!isPro) {
+            val (licenseRow, licenseInput) = OledGlassUi.labeledInput(
+                this,
+                "Código de licencia Pro",
+                "GB-XXXX-XXXX-XXXX",
+            )
+            proCard.addView(licenseRow)
+            proCard.addView(OledGlassUi.prominentButton(this, "Activar licencia Pro", OledGlassUi.ACCENT_CYAN) {
+                val rawKey = licenseInput.text.toString().trim().uppercase()
+                if (!rawKey.startsWith("GB-")) {
+                    android.widget.Toast.makeText(
+                        this@MainActivity,
+                        "Ingresa un código válido (ej. GB-XXXX-XXXX-XXXX).",
+                        android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                    return@prominentButton
+                }
+                val relayBase = snap.relayUrl.ifBlank { PixelVaultStore.DEFAULT_RELAY_URL }.trimEnd('/')
+                ioExecutor.execute {
+                    val ok = runCatching {
+                        val req = okhttp3.Request.Builder()
+                            .url("$relayBase/v1/license/status")
+                            .header("X-Relay-Token", rawKey)
+                            .get()
+                            .build()
+                        okhttp3.OkHttpClient().newCall(req).execute().use { it.isSuccessful }
+                    }.getOrDefault(false)
+                    mainHandler.post {
+                        if (ok) {
+                            receiverStore.updateRelayConfig(relayBase, rawKey)
+                            if (snap.serverRunning) {
+                                val restartIntent = Intent(this@MainActivity, ReceiverService::class.java).apply {
+                                    action = ReceiverService.ACTION_RESTART
+                                }
+                                startForegroundService(restartIntent)
+                            }
+                            clearInputFocus()
+                            renderActiveScreen()
+                            android.widget.Toast.makeText(
+                                this@MainActivity,
+                                "¡GaleryBridge Pro activado!",
+                                android.widget.Toast.LENGTH_LONG,
+                            ).show()
+                        } else {
+                            android.widget.Toast.makeText(
+                                this@MainActivity,
+                                "Licencia inválida o vencida.",
+                                android.widget.Toast.LENGTH_LONG,
+                            ).show()
+                        }
+                    }
+                }
+            })
+        }
+        container.addView(proCard)
 
         container.addView(OledGlassUi.sectionHeader(this, "Dispositivos vinculados"))
         val devicesCard = OledGlassUi.glassCard(this)

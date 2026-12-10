@@ -29,6 +29,7 @@ var copyBufPool = sync.Pool{
 // Config controls Relay server limits and authentication.
 type Config struct {
 	AuthSecret         string
+	LicensesFile       string
 	MaxBodyBytes       int64
 	MaxTunnels         int
 	MaxStreamsPerPixel int
@@ -39,6 +40,7 @@ type Config struct {
 type Server struct {
 	cfg       Config
 	hub       *Hub
+	licenses  *LicenseStore
 	startedAt time.Time
 	mux       *http.ServeMux
 }
@@ -53,11 +55,15 @@ func NewServer(cfg Config) *Server {
 	s := &Server{
 		cfg:       cfg,
 		hub:       NewHub(cfg.MaxTunnels, cfg.MaxStreamsPerPixel),
+		licenses:  NewLicenseStore(cfg.LicensesFile),
 		startedAt: time.Now().UTC(),
 		mux:       http.NewServeMux(),
 	}
 	s.mux.HandleFunc("/health", s.handleHealth)
 	s.mux.HandleFunc("/v1/tunnel/register", s.handleTunnelRegister)
+	s.mux.HandleFunc("/v1/license/status", s.handleLicenseStatus)
+	s.mux.HandleFunc("/v1/admin/licenses", s.handleAdminLicenses)
+	s.mux.HandleFunc("/v1/admin/licenses/", s.handleAdminLicenseByKey)
 	s.mux.HandleFunc("/r/", s.handleRelayProxy)
 	return s
 }
@@ -91,6 +97,103 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func extractRequestToken(r *http.Request) string {
+	token := strings.TrimSpace(r.Header.Get("X-Relay-Token"))
+	if token == "" {
+		auth := strings.TrimSpace(r.Header.Get("Authorization"))
+		if strings.HasPrefix(strings.ToLower(auth), "bearer ") {
+			token = strings.TrimSpace(auth[7:])
+		}
+	}
+	return token
+}
+
+func (s *Server) isAdminRequest(r *http.Request) bool {
+	if s.cfg.AuthSecret == "" {
+		return false
+	}
+	token := extractRequestToken(r)
+	return token != "" && VerifyTunnelAuth(s.cfg.AuthSecret, "", r)
+}
+
+func (s *Server) handleLicenseStatus(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeJSONError(w, http.StatusMethodNotAllowed, "method_not_allowed")
+		return
+	}
+	token := extractRequestToken(r)
+	if token == "" {
+		writeJSON(w, http.StatusUnauthorized, map[string]any{"valid": false, "error": "missing_token"})
+		return
+	}
+	if s.cfg.AuthSecret != "" && VerifyTunnelAuth(s.cfg.AuthSecret, "", r) {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"valid": true,
+			"plan":  "master",
+		})
+		return
+	}
+	if rec, ok := s.licenses.Validate(token, time.Now().UTC()); ok {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"valid":     true,
+			"plan":      rec.Plan,
+			"expiresAt": rec.ExpiresAt.Format(time.RFC3339),
+		})
+		return
+	}
+	writeJSON(w, http.StatusUnauthorized, map[string]any{"valid": false, "error": "invalid_or_expired"})
+}
+
+func (s *Server) handleAdminLicenses(w http.ResponseWriter, r *http.Request) {
+	if !s.isAdminRequest(r) {
+		writeJSONError(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	switch r.Method {
+	case http.MethodGet:
+		writeJSON(w, http.StatusOK, map[string]any{"licenses": s.licenses.List()})
+	case http.MethodPost:
+		var req struct {
+			Plan string `json:"plan"`
+			Days int    `json:"days"`
+			Note string `json:"note"`
+		}
+		if err := json.NewDecoder(io.LimitReader(r.Body, 16*1024)).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+			writeJSONError(w, http.StatusBadRequest, "invalid_json")
+			return
+		}
+		rec, err := s.licenses.Create(req.Plan, req.Days, req.Note)
+		if err != nil {
+			writeJSONError(w, http.StatusInternalServerError, "create_failed")
+			return
+		}
+		writeJSON(w, http.StatusCreated, rec)
+	default:
+		writeJSONError(w, http.StatusMethodNotAllowed, "method_not_allowed")
+	}
+}
+
+func (s *Server) handleAdminLicenseByKey(w http.ResponseWriter, r *http.Request) {
+	if !s.isAdminRequest(r) {
+		writeJSONError(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	if r.Method != http.MethodDelete {
+		writeJSONError(w, http.StatusMethodNotAllowed, "method_not_allowed")
+		return
+	}
+	key := strings.TrimPrefix(r.URL.Path, "/v1/admin/licenses/")
+	if key == "" {
+		writeJSONError(w, http.StatusBadRequest, "missing_key")
+		return
+	}
+	if !s.licenses.Revoke(key) {
+		writeJSONError(w, http.StatusNotFound, "not_found")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"revoked": normalizeLicenseKey(key)})
+}
+
 func (s *Server) handleTunnelRegister(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeJSONError(w, http.StatusMethodNotAllowed, "method_not_allowed")
@@ -101,7 +204,11 @@ func (s *Server) handleTunnelRegister(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, "invalid_pixel_id")
 		return
 	}
-	if !VerifyTunnelAuth(s.cfg.AuthSecret, pixelID, r) {
+	authorized := VerifyTunnelAuth(s.cfg.AuthSecret, pixelID, r)
+	if !authorized {
+		_, authorized = s.licenses.Validate(extractRequestToken(r), time.Now().UTC())
+	}
+	if !authorized {
 		writeJSONError(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
