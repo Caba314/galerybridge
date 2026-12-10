@@ -1048,6 +1048,16 @@ class MainActivity : Activity() {
                     }
                 }
             })
+            proCard.addView(OledGlassUi.glassButton(
+                this,
+                "Obtener GaleryBridge Pro ($1.49/mes)",
+                OledGlassUi.ACCENT_CYAN,
+                OledGlassUi.BORDER_CYAN,
+            ) {
+                runCatching {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://caba314.github.io/galerybridge/#planes")))
+                }
+            })
         }
         container.addView(proCard)
 

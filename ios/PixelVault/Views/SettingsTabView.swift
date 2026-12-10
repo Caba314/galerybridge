@@ -37,6 +37,30 @@ struct SettingsTabView: View {
                 }
 
                 Section {
+                    LabeledContent("Plan actual") {
+                        Text(isProPlanActive ? "Pro · Relay 24/7" : "Gratuito · Wi-Fi local")
+                            .foregroundStyle(isProPlanActive ? Color.green : Color.secondary)
+                    }
+                    if !isProPlanActive, let plansURL = URL(string: "https://caba314.github.io/galerybridge/#planes") {
+                        Link(destination: plansURL) {
+                            HStack {
+                                Text("Obtener GaleryBridge Pro ($1.49/mes)")
+                                Spacer()
+                                Image(systemName: "arrow.up.right")
+                                    .font(.caption.weight(.semibold))
+                            }
+                            .foregroundStyle(.cyan)
+                        }
+                    }
+                } header: {
+                    Text("Plan y suscripción")
+                } footer: {
+                    Text(isProPlanActive
+                         ? "Respaldo remoto E2EE 24/7 y experiencia libre de anuncios activos."
+                         : "Wi-Fi local es gratis e ilimitado. Activa Pro en tu dispositivo receptor con tu código GB-XXXX para respaldar desde cualquier lugar.")
+                }
+
+                Section {
                     NavigationLink {
                         LinkedDevicesView(engine: engine, onRequestUnpair: onRequestUnpair)
                     } label: {
@@ -66,6 +90,12 @@ struct SettingsTabView: View {
             .background(Color.black.ignoresSafeArea())
             .navigationTitle("Configuración")
         }
+    }
+
+    private var isProPlanActive: Bool {
+        guard let creds = engine.credentials else { return false }
+        let relay = creds.relayBaseUrl?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return !relay.isEmpty && !(creds.e2eeKeyHex?.isEmpty ?? true)
     }
 
     private var pairedPixelSummary: String {
