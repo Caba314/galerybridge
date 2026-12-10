@@ -28,12 +28,13 @@ var copyBufPool = sync.Pool{
 
 // Config controls Relay server limits and authentication.
 type Config struct {
-	AuthSecret         string
-	LicensesFile       string
-	MaxBodyBytes       int64
-	MaxTunnels         int
-	MaxStreamsPerPixel int
-	StreamTimeout      time.Duration
+	AuthSecret          string
+	LicensesFile        string
+	StripeWebhookSecret string
+	MaxBodyBytes        int64
+	MaxTunnels          int
+	MaxStreamsPerPixel  int
+	StreamTimeout       time.Duration
 }
 
 // Server is the zero-knowledge HTTP/WebSocket multiplexed relay server.
@@ -64,6 +65,8 @@ func NewServer(cfg Config) *Server {
 	s.mux.HandleFunc("/v1/license/status", s.handleLicenseStatus)
 	s.mux.HandleFunc("/v1/admin/licenses", s.handleAdminLicenses)
 	s.mux.HandleFunc("/v1/admin/licenses/", s.handleAdminLicenseByKey)
+	s.mux.HandleFunc("/v1/webhook/stripe", s.handleStripeWebhook)
+	s.mux.HandleFunc("/checkout/success", s.handleCheckoutSuccess)
 	s.mux.HandleFunc("/r/", s.handleRelayProxy)
 	return s
 }

@@ -17,6 +17,7 @@ func main() {
 	port := envString("PORT", "8080")
 	authSecret := os.Getenv("RELAY_AUTH_SECRET")
 	licensesFile := envString("LICENSES_FILE", "/data/licenses.json")
+	stripeWebhookSecret := os.Getenv("STRIPE_WEBHOOK_SECRET")
 	maxBodyMB := envInt("MAX_BODY_MB", 36)
 	maxTunnels := envInt("MAX_TUNNELS", 2000)
 	maxStreams := envInt("MAX_STREAMS_PER_PIXEL", 8)
@@ -26,12 +27,13 @@ func main() {
 	}
 
 	relayServer := relay.NewServer(relay.Config{
-		AuthSecret:         authSecret,
-		LicensesFile:       licensesFile,
-		MaxBodyBytes:       int64(maxBodyMB) * 1024 * 1024,
-		MaxTunnels:         maxTunnels,
-		MaxStreamsPerPixel: maxStreams,
-		StreamTimeout:      10 * time.Minute,
+		AuthSecret:          authSecret,
+		LicensesFile:        licensesFile,
+		StripeWebhookSecret: stripeWebhookSecret,
+		MaxBodyBytes:        int64(maxBodyMB) * 1024 * 1024,
+		MaxTunnels:          maxTunnels,
+		MaxStreamsPerPixel:  maxStreams,
+		StreamTimeout:       10 * time.Minute,
 	})
 
 	httpServer := &http.Server{

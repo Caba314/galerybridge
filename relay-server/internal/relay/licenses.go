@@ -16,12 +16,14 @@ const licenseAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" // avoids 0/O/1/I con
 
 // LicenseRecord represents a single GaleryBridge Pro Relay license.
 type LicenseRecord struct {
-	Key       string    `json:"key"`
-	Plan      string    `json:"plan"` // "monthly", "yearly", "founder"
-	Note      string    `json:"note,omitempty"`
-	CreatedAt time.Time `json:"createdAt"`
-	ExpiresAt time.Time `json:"expiresAt"`
-	Active    bool      `json:"active"`
+	Key            string    `json:"key"`
+	Plan           string    `json:"plan"` // "monthly", "yearly", "founder"
+	Note           string    `json:"note,omitempty"`
+	SessionID      string    `json:"sessionId,omitempty"`
+	SubscriptionID string    `json:"subscriptionId,omitempty"`
+	CreatedAt      time.Time `json:"createdAt"`
+	ExpiresAt      time.Time `json:"expiresAt"`
+	Active         bool      `json:"active"`
 }
 
 // LicenseStore manages Pro Relay licenses with atomic JSON file persistence.
@@ -199,3 +201,118 @@ func (s *LicenseStore) List() []LicenseRecord {
 	})
 	return out
 }
+
+// CreateOrGetForSession idempotently issues a Pro license for a Stripe Checkout session.
+func (s *LicenseStore) CreateOrGetForSession(sessionID, subscriptionID, plan string, days int, note string) (LicenseRecord, error) {
+	sid := strings.TrimSpace(sessionID)
+	subID := strings.TrimSpace(subscriptionID)
+	if sid != "" {
+		if existing, ok := s.FindBySession(sid); ok {
+			return existing, nil
+		}
+	}
+	if days <= 0 {
+		switch strings.ToLower(strings.TrimSpace(plan)) {
+		case "yearly", "founder":
+			days = 365
+		default:
+			days = 31
+		}
+	}
+	cleanPlan := strings.ToLower(strings.TrimSpace(plan))
+	if cleanPlan == "" {
+		cleanPlan = "monthly"
+	}
+
+	key, err := generateLicenseKey()
+	if err != nil {
+		return LicenseRecord{}, err
+	}
+	now := time.Now().UTC()
+	rec := LicenseRecord{
+		Key:            key,
+		Plan:           cleanPlan,
+		Note:           strings.TrimSpace(note),
+		SessionID:      sid,
+		SubscriptionID: subID,
+		CreatedAt:      now,
+		ExpiresAt:      now.Add(time.Duration(days) * 24 * time.Hour),
+		Active:         true,
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if sid != "" {
+		for _, existing := range s.items {
+			if existing.SessionID == sid {
+				return existing, nil
+			}
+		}
+	}
+	s.items[key] = rec
+	if err := s.persistLocked(); err != nil {
+		delete(s.items, key)
+		return LicenseRecord{}, err
+	}
+	return rec, nil
+}
+
+// FindBySession looks up a license issued for a Stripe Checkout session ID.
+func (s *LicenseStore) FindBySession(sessionID string) (LicenseRecord, bool) {
+	sid := strings.TrimSpace(sessionID)
+	if s == nil || sid == "" {
+		return LicenseRecord{}, false
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, rec := range s.items {
+		if rec.SessionID == sid {
+			return rec, true
+		}
+	}
+	return LicenseRecord{}, false
+}
+
+// ExtendBySubscription extends a Pro license when a Stripe renewal invoice is paid.
+func (s *LicenseStore) ExtendBySubscription(subscriptionID string, days int) bool {
+	subID := strings.TrimSpace(subscriptionID)
+	if s == nil || subID == "" || days <= 0 {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for k, rec := range s.items {
+		if rec.SubscriptionID == subID {
+			base := time.Now().UTC()
+			if rec.ExpiresAt.After(base) {
+				base = rec.ExpiresAt
+			}
+			rec.ExpiresAt = base.Add(time.Duration(days) * 24 * time.Hour)
+			rec.Active = true
+			s.items[k] = rec
+			_ = s.persistLocked()
+			return true
+		}
+	}
+	return false
+}
+
+// RevokeBySubscription deactivates a Pro license when a Stripe subscription is cancelled.
+func (s *LicenseStore) RevokeBySubscription(subscriptionID string) bool {
+	subID := strings.TrimSpace(subscriptionID)
+	if s == nil || subID == "" {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for k, rec := range s.items {
+		if rec.SubscriptionID == subID {
+			rec.Active = false
+			s.items[k] = rec
+			_ = s.persistLocked()
+			return true
+		}
+	}
+	return false
+}
+
