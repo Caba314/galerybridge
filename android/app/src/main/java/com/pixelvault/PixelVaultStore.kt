@@ -51,7 +51,7 @@ class PixelVaultStore private constructor(private val appContext: Context) {
         private const val KEY_RELAY_URL = "relay_url"
         private const val KEY_RELAY_TOKEN = "relay_token"
         const val DEFAULT_RELAY_URL = "https://159-54-142-160.sslip.io"
-        const val DEFAULT_RELAY_TOKEN = "7468ff32685f75b05505cf7b0fddedd169d32f003925244a"
+        const val DEFAULT_RELAY_TOKEN = ""
         private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
         private const val HMAC_KEY_ALIAS = "pixelvault_token_hmac"
 
