@@ -1,13 +1,13 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>GaleryBridge — Respaldo privado y sin pérdida</title>
-  <meta name="description" content="Transfiere fotos y videos en calidad 100% original entre tus propios dispositivos por Wi-Fi local o Relay cifrado de extremo a extremo (E2EE)." />
+  <title>GaleryBridge — Private lossless gallery backup</title>
+  <meta name="description" content="Turn a spare Android into your private 24/7 lossless photo & video backup bridge over local Wi-Fi or Zero-Knowledge E2EE Relay." />
   <link rel="icon" type="image/png" href="assets/icon-512x512.png" />
-  <meta property="og:title" content="GaleryBridge — Respaldo privado y sin pérdida" />
-  <meta property="og:description" content="Convierte un Android secundario en tu puente personal de respaldo de fotos y videos en calidad 100% original con cifrado E2EE." />
+  <meta property="og:title" content="GaleryBridge — Private lossless gallery backup" />
+  <meta property="og:description" content="Back up photos and videos in 100% original quality between your own devices over local Wi-Fi or 24/7 E2EE Relay." />
   <meta property="og:image" content="https://caba314.github.io/galerybridge/assets/feature-1024x500.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <style>
@@ -44,6 +44,7 @@
       align-items: center;
       justify-content: space-between;
       margin-bottom: 56px;
+      gap: 12px;
     }
 
     .brand {
@@ -65,15 +66,37 @@
       border: 1px solid rgba(255, 255, 255, 0.16);
     }
 
+    nav {
+      display: inline-flex;
+      align-items: center;
+      gap: 18px;
+    }
+
     nav a {
       color: var(--muted);
       text-decoration: none;
       font-size: 0.9rem;
-      margin-left: 20px;
       transition: color 0.15s ease;
     }
 
     nav a:hover { color: var(--text); }
+
+    .lang-btn {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 4px 11px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .lang-btn:hover {
+      background: var(--card-hover);
+      border-color: rgba(255, 255, 255, 0.25);
+    }
 
     .hero {
       text-align: center;
@@ -130,24 +153,10 @@
     }
 
     .btn:active { transform: scale(0.98); }
-
-    .btn-primary {
-      background: #ffffff;
-      color: #000000;
-    }
-
+    .btn-primary { background: #ffffff; color: #000000; }
     .btn-primary:hover { background: #e6e6ea; }
-
-    .btn-secondary {
-      background: var(--card);
-      color: var(--text);
-      border: 1px solid var(--border);
-    }
-
-    .btn-secondary:hover {
-      background: var(--card-hover);
-      border-color: rgba(255, 255, 255, 0.22);
-    }
+    .btn-secondary { background: var(--card); color: var(--text); border: 1px solid var(--border); }
+    .btn-secondary:hover { background: var(--card-hover); border-color: rgba(255, 255, 255, 0.22); }
 
     .version-note {
       margin-top: 14px;
@@ -184,16 +193,8 @@
       padding: 22px;
     }
 
-    .card h3 {
-      font-size: 1rem;
-      font-weight: 600;
-      margin-bottom: 6px;
-    }
-
-    .card p {
-      font-size: 0.9rem;
-      color: var(--muted);
-    }
+    .card h3 { font-size: 1rem; font-weight: 600; margin-bottom: 6px; }
+    .card p { font-size: 0.9rem; color: var(--muted); }
 
     .steps {
       background: var(--card);
@@ -203,18 +204,8 @@
       margin-bottom: 48px;
     }
 
-    .steps h2 {
-      font-size: 1.05rem;
-      font-weight: 600;
-      margin-bottom: 14px;
-    }
-
-    .steps ol {
-      padding-left: 20px;
-      color: var(--muted);
-      font-size: 0.93rem;
-    }
-
+    .steps h2 { font-size: 1.05rem; font-weight: 600; margin-bottom: 14px; }
+    .steps ol { padding-left: 20px; color: var(--muted); font-size: 0.93rem; }
     .steps li { margin-bottom: 8px; }
     .steps strong { color: var(--text); font-weight: 600; }
 
@@ -230,16 +221,12 @@
       color: var(--muted);
     }
 
-    footer a {
-      color: var(--muted);
-      text-decoration: none;
-      margin-left: 16px;
-    }
-
+    footer a { color: var(--muted); text-decoration: none; margin-left: 16px; }
     footer a:hover { color: var(--text); }
 
     @media (max-width: 640px) {
       header { margin-bottom: 40px; }
+      nav { gap: 12px; }
       .showcase { grid-template-columns: 1fr; max-width: 320px; margin: 0 auto 40px; }
       footer a { margin-left: 0; margin-right: 16px; }
     }
@@ -253,94 +240,95 @@
         GaleryBridge
       </a>
       <nav>
-        <a href="#planes">Planes</a>
-        <a href="privacy.html">Privacidad</a>
-        <a href="terms.html">Términos</a>
+        <a href="#planes" data-i18n="nav_plans">Pricing</a>
+        <a href="privacy.html" data-i18n="nav_privacy">Privacy</a>
+        <a href="terms.html" data-i18n="nav_terms">Terms</a>
+        <button id="langToggle" class="lang-btn" type="button" aria-label="Switch language">ES</button>
       </nav>
     </header>
 
     <main>
       <section class="hero">
-        <div class="pill">v1.0.0 · Cifrado E2EE · Sin pérdida</div>
-        <h1>Tu galería, directo entre tus dispositivos.</h1>
-        <p class="subtitle">
-          Convierte cualquier Android secundario en tu puente privado de respaldo de fotos y videos en calidad 100% original — por Wi-Fi local gratis o mediante Relay cifrado de extremo a extremo.
+        <div class="pill" data-i18n="hero_pill">v1.0.0 · E2EE Encrypted · Lossless</div>
+        <h1 data-i18n="hero_title">Your gallery, straight between your devices.</h1>
+        <p class="subtitle" data-i18n="hero_sub">
+          Turn any spare Android into your private 24/7 lossless photo & video backup bridge — free over local Wi-Fi or anywhere via Zero-Knowledge E2EE Relay.
         </p>
 
         <div class="actions">
-          <a class="btn btn-primary" href="https://github.com/Caba314/galerybridge/releases/latest/download/GaleryBridge-v1.0.0.apk">
-            Descargar para Android (.apk)
+          <a class="btn btn-primary" href="https://github.com/Caba314/galerybridge/releases/latest/download/GaleryBridge-v1.0.0.apk" data-i18n="btn_android">
+            Download for Android (.apk)
           </a>
-          <a class="btn btn-secondary" href="https://github.com/Caba314/galerybridge/releases/latest">
+          <a class="btn btn-secondary" href="https://github.com/Caba314/galerybridge/releases/latest" data-i18n="btn_ios">
             iOS (.ipa · AltStore / SideStore)
           </a>
         </div>
-        <p class="version-note">
-          Android 8.0+ (Receptor y Emisor) · iOS 17+ · Verificación SHA-256 bit a bit
+        <p class="version-note" data-i18n="version_note">
+          Android 8.0+ (Receiver & Sender) · iOS 17+ · Bit-for-bit SHA-256 verification
         </p>
       </section>
 
-      <section class="showcase" aria-label="Capturas de GaleryBridge">
-        <img src="assets/screenshot-1-inicio.png" alt="GaleryBridge Inicio y respaldo en calidad original" loading="lazy" />
-        <img src="assets/screenshot-2-vincular.png" alt="Vinculación rápida por código QR con cifrado E2EE" loading="lazy" />
-        <img src="assets/screenshot-3-ajustes.png" alt="Limpieza automática configurable y Plan Pro" loading="lazy" />
+      <section class="showcase" aria-label="GaleryBridge Screenshots">
+        <img id="shot1" src="assets/screenshot-1-home-en.png" alt="GaleryBridge Home" loading="lazy" />
+        <img id="shot2" src="assets/screenshot-2-pair-en.png" alt="GaleryBridge QR Pairing" loading="lazy" />
+        <img id="shot3" src="assets/screenshot-3-settings-en.png" alt="GaleryBridge Auto-Cleanup & Pro" loading="lazy" />
       </section>
 
       <section class="grid">
         <article class="card">
-          <h3>Calidad 100% original</h3>
-          <p>Conserva HEIC, RAW, ProRAW y videos 4K sin recomprimir ni alterar metadatos EXIF.</p>
+          <h3 data-i18n="f1_title">100% original quality</h3>
+          <p data-i18n="f1_desc">Preserves HEIC, RAW, ProRAW, and 4K videos without recompression or stripped EXIF metadata.</p>
         </article>
         <article class="card">
-          <h3>Privacidad Zero-Knowledge</h3>
-          <p>Cifrado TLS local y AES-256-GCM de extremo a extremo. El servidor Relay nunca puede leer tus archivos.</p>
+          <h3 data-i18n="f2_title">Zero-Knowledge Privacy</h3>
+          <p data-i18n="f2_desc">Pinned local TLS and end-to-end AES-256-GCM encryption. The Relay server can never read your files.</p>
         </article>
         <article class="card">
-          <h3>Limpieza automática</h3>
-          <p>Libera copias locales en el dispositivo receptor tras 1, 2, 7, 15 o 30 días sin volver a subirlas.</p>
+          <h3 data-i18n="f3_title">Smart auto-cleanup</h3>
+          <p data-i18n="f3_desc">Automatically frees local copies on the receiver after 1, 2, 7, 15, or 30 days without re-uploading.</p>
         </article>
       </section>
 
       <section class="steps">
-        <h2>Configuración en 30 segundos</h2>
+        <h2 data-i18n="steps_title">Set up in 30 seconds</h2>
         <ol>
-          <li><strong>Instala GaleryBridge</strong> en el dispositivo receptor (Android) y en tu teléfono emisor (iPhone o Android).</li>
-          <li><strong>Escanea el código QR</strong> que aparece en el receptor para vincular ambos dispositivos de forma cifrada.</li>
-          <li><strong>Listo:</strong> tus fotos y videos se sincronizan por Wi-Fi local automáticamente, o vía Relay E2EE cuando estás fuera de casa.</li>
+          <li data-i18n-html="step1"><strong>Install GaleryBridge</strong> on your receiver device (Android) and your sender phone (iPhone or Android).</li>
+          <li data-i18n-html="step2"><strong>Scan the QR code</strong> shown on the receiver to securely link both devices with end-to-end encryption.</li>
+          <li data-i18n-html="step3"><strong>Done:</strong> your photos and videos back up automatically over local Wi-Fi, or 24/7 via E2EE Relay with Pro.</li>
         </ol>
       </section>
 
       <section id="planes" style="margin-bottom: 48px;">
-        <h2 style="font-size: 1.25rem; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 14px; text-align: center;">Planes simples</h2>
+        <h2 style="font-size: 1.25rem; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 14px; text-align: center;" data-i18n="plans_title">Simple pricing</h2>
         <div class="grid" style="margin-bottom: 0;">
           <article class="card" style="display: flex; flex-direction: column; justify-content: space-between;">
             <div>
-              <h3>Gratis</h3>
+              <h3 data-i18n="p1_title">Free</h3>
               <p style="font-size: 1.5rem; font-weight: 700; color: var(--text); margin: 6px 0 10px;">$0</p>
-              <p>Respaldo ilimitado por Wi-Fi local en calidad 100% original con ambos dispositivos encendidos.</p>
+              <p data-i18n="p1_desc">Unlimited local Wi-Fi backup in 100% original quality while both devices stay awake.</p>
             </div>
-            <a class="btn btn-secondary" style="margin-top: 16px; width: 100%;" href="https://github.com/Caba314/galerybridge/releases/latest/download/GaleryBridge-v1.0.0.apk">
-              Descargar gratis
+            <a class="btn btn-secondary" style="margin-top: 16px; width: 100%;" href="https://github.com/Caba314/galerybridge/releases/latest/download/GaleryBridge-v1.0.0.apk" data-i18n="p1_btn">
+              Download free
             </a>
           </article>
           <article class="card" style="border-color: rgba(56, 189, 248, 0.35); display: flex; flex-direction: column; justify-content: space-between;">
             <div>
-              <h3>Pro Mensual</h3>
-              <p style="font-size: 1.5rem; font-weight: 700; color: var(--text); margin: 6px 0 10px;">$1.49 <span style="font-size: 0.85rem; font-weight: 500; color: var(--muted);">USD / mes</span></p>
-              <p>Respaldo 24/7 en segundo plano con pantalla apagada, Relay E2EE fuera de casa y cero anuncios.</p>
+              <h3 data-i18n="p2_title">Pro Monthly</h3>
+              <p style="font-size: 1.5rem; font-weight: 700; color: var(--text); margin: 6px 0 10px;">$1.49 <span style="font-size: 0.85rem; font-weight: 500; color: var(--muted);" data-i18n="per_mo">USD / mo</span></p>
+              <p data-i18n="p2_desc">24/7 screen-off background backup, remote E2EE Relay from anywhere, and zero ads.</p>
             </div>
-            <a class="btn btn-secondary" style="margin-top: 16px; width: 100%; border-color: rgba(56, 189, 248, 0.45); color: var(--accent);" href="https://buy.stripe.com/3cIcN5cjHcep0zE5145EY01" target="_blank" rel="noopener">
-              Activar Pro Mensual
+            <a class="btn btn-secondary" style="margin-top: 16px; width: 100%; border-color: rgba(56, 189, 248, 0.45); color: var(--accent);" href="https://buy.stripe.com/3cIcN5cjHcep0zE5145EY01" target="_blank" rel="noopener" data-i18n="p2_btn">
+              Get Pro Monthly
             </a>
           </article>
           <article class="card" style="border-color: rgba(52, 211, 153, 0.35); display: flex; flex-direction: column; justify-content: space-between;">
             <div>
-              <h3>Pro Anual</h3>
-              <p style="font-size: 1.5rem; font-weight: 700; color: var(--text); margin: 6px 0 10px;">$14.99 <span style="font-size: 0.85rem; font-weight: 500; color: var(--muted);">USD / año</span></p>
-              <p>1 año completo de respaldo 24/7 en segundo plano, Relay E2EE y cero anuncios. Ahorra 16%.</p>
+              <h3 data-i18n="p3_title">Pro Yearly</h3>
+              <p style="font-size: 1.5rem; font-weight: 700; color: var(--text); margin: 6px 0 10px;">$14.99 <span style="font-size: 0.85rem; font-weight: 500; color: var(--muted);" data-i18n="per_yr">USD / yr</span></p>
+              <p data-i18n="p3_desc">1 full year of 24/7 background backup, E2EE Relay, and zero ads. Save 16%.</p>
             </div>
-            <a class="btn btn-primary" style="margin-top: 16px; width: 100%;" href="https://buy.stripe.com/14AbJ11F31zL3LQ8dg5EY00" target="_blank" rel="noopener">
-              Activar Pro Anual
+            <a class="btn btn-primary" style="margin-top: 16px; width: 100%;" href="https://buy.stripe.com/14AbJ11F31zL3LQ8dg5EY00" target="_blank" rel="noopener" data-i18n="p3_btn">
+              Get Pro Yearly
             </a>
           </article>
         </div>
@@ -348,13 +336,127 @@
     </main>
 
     <footer>
-      <span>© 2026 GaleryBridge · Software independiente</span>
+      <span data-i18n="footer_copy">© 2026 GaleryBridge · Independent software</span>
       <div>
-        <a href="privacy.html">Política de Privacidad</a>
-        <a href="terms.html">Términos de Servicio</a>
-        <a href="OPEN_SOURCE_LICENSES.md">Licencias Open Source</a>
+        <a href="privacy.html" data-i18n="footer_privacy">Privacy Policy</a>
+        <a href="terms.html" data-i18n="footer_terms">Terms of Service</a>
+        <a href="OPEN_SOURCE_LICENSES.md" data-i18n="footer_oss">Open Source Licenses</a>
       </div>
     </footer>
   </div>
+
+  <script>
+    const DICT = {
+      es: {
+        title: "GaleryBridge — Respaldo privado y sin pérdida",
+        nav_plans: "Planes",
+        nav_privacy: "Privacidad",
+        nav_terms: "Términos",
+        hero_pill: "v1.0.0 · Cifrado E2EE · Sin pérdida",
+        hero_title: "Tu galería, directo entre tus dispositivos.",
+        hero_sub: "Convierte cualquier Android secundario en tu puente privado de respaldo de fotos y videos en calidad 100% original — por Wi-Fi local gratis o mediante Relay cifrado de extremo a extremo.",
+        btn_android: "Descargar para Android (.apk)",
+        btn_ios: "iOS (.ipa · AltStore / SideStore)",
+        version_note: "Android 8.0+ (Receptor y Emisor) · iOS 17+ · Verificación SHA-256 bit a bit",
+        f1_title: "Calidad 100% original",
+        f1_desc: "Conserva HEIC, RAW, ProRAW y videos 4K sin recomprimir ni alterar metadatos EXIF.",
+        f2_title: "Privacidad Zero-Knowledge",
+        f2_desc: "Cifrado TLS local y AES-256-GCM de extremo a extremo. El servidor Relay nunca puede leer tus archivos.",
+        f3_title: "Limpieza automática",
+        f3_desc: "Libera copias locales en el dispositivo receptor tras 1, 2, 7, 15 o 30 días sin volver a subirlas.",
+        steps_title: "Configuración en 30 segundos",
+        step1: "<strong>Instala GaleryBridge</strong> en el dispositivo receptor (Android) y en tu teléfono emisor (iPhone o Android).",
+        step2: "<strong>Escanea el código QR</strong> que aparece en el receptor para vincular ambos dispositivos de forma cifrada.",
+        step3: "<strong>Listo:</strong> tus fotos y videos se sincronizan por Wi-Fi local automáticamente, o 24/7 vía Relay E2EE con Pro.",
+        plans_title: "Planes simples",
+        p1_title: "Gratis",
+        p1_desc: "Respaldo ilimitado por Wi-Fi local en calidad 100% original con ambos dispositivos encendidos.",
+        p1_btn: "Descargar gratis",
+        p2_title: "Pro Mensual",
+        per_mo: "USD / mes",
+        p2_desc: "Respaldo 24/7 en segundo plano con pantalla apagada, Relay E2EE fuera de casa y cero anuncios.",
+        p2_btn: "Activar Pro Mensual",
+        p3_title: "Pro Anual",
+        per_yr: "USD / año",
+        p3_desc: "1 año completo de respaldo 24/7 en segundo plano, Relay E2EE y cero anuncios. Ahorra 16%.",
+        p3_btn: "Activar Pro Anual",
+        footer_copy: "© 2026 GaleryBridge · Software independiente",
+        footer_privacy: "Política de Privacidad",
+        footer_terms: "Términos de Servicio",
+        footer_oss: "Licencias Open Source",
+        shots: ["assets/screenshot-1-inicio.png", "assets/screenshot-2-vincular.png", "assets/screenshot-3-ajustes.png"],
+        toggle: "EN"
+      },
+      en: {
+        title: "GaleryBridge — Private lossless gallery backup",
+        nav_plans: "Pricing",
+        nav_privacy: "Privacy",
+        nav_terms: "Terms",
+        hero_pill: "v1.0.0 · E2EE Encrypted · Lossless",
+        hero_title: "Your gallery, straight between your devices.",
+        hero_sub: "Turn any spare Android into your private 24/7 lossless photo & video backup bridge — free over local Wi-Fi or anywhere via Zero-Knowledge E2EE Relay.",
+        btn_android: "Download for Android (.apk)",
+        btn_ios: "iOS (.ipa · AltStore / SideStore)",
+        version_note: "Android 8.0+ (Receiver & Sender) · iOS 17+ · Bit-for-bit SHA-256 verification",
+        f1_title: "100% original quality",
+        f1_desc: "Preserves HEIC, RAW, ProRAW, and 4K videos without recompression or stripped EXIF metadata.",
+        f2_title: "Zero-Knowledge Privacy",
+        f2_desc: "Pinned local TLS and end-to-end AES-256-GCM encryption. The Relay server can never read your files.",
+        f3_title: "Smart auto-cleanup",
+        f3_desc: "Automatically frees local copies on the receiver after 1, 2, 7, 15, or 30 days without re-uploading.",
+        steps_title: "Set up in 30 seconds",
+        step1: "<strong>Install GaleryBridge</strong> on your receiver device (Android) and your sender phone (iPhone or Android).",
+        step2: "<strong>Scan the QR code</strong> shown on the receiver to securely link both devices with end-to-end encryption.",
+        step3: "<strong>Done:</strong> your photos and videos back up automatically over local Wi-Fi, or 24/7 via E2EE Relay with Pro.",
+        plans_title: "Simple pricing",
+        p1_title: "Free",
+        p1_desc: "Unlimited local Wi-Fi backup in 100% original quality while both devices stay awake.",
+        p1_btn: "Download free",
+        p2_title: "Pro Monthly",
+        per_mo: "USD / mo",
+        p2_desc: "24/7 screen-off background backup, remote E2EE Relay from anywhere, and zero ads.",
+        p2_btn: "Get Pro Monthly",
+        p3_title: "Pro Yearly",
+        per_yr: "USD / yr",
+        p3_desc: "1 full year of 24/7 background backup, E2EE Relay, and zero ads. Save 16%.",
+        p3_btn: "Get Pro Yearly",
+        footer_copy: "© 2026 GaleryBridge · Independent software",
+        footer_privacy: "Privacy Policy",
+        footer_terms: "Terms of Service",
+        footer_oss: "Open Source Licenses",
+        shots: ["assets/screenshot-1-home-en.png", "assets/screenshot-2-pair-en.png", "assets/screenshot-3-settings-en.png"],
+        toggle: "ES"
+      }
+    };
+
+    function applyLang(lang) {
+      const t = DICT[lang] || DICT.en;
+      document.documentElement.lang = lang;
+      document.title = t.title;
+      document.querySelectorAll("[data-i18n]").forEach(el => {
+        const k = el.getAttribute("data-i18n");
+        if (t[k]) el.textContent = t[k];
+      });
+      document.querySelectorAll("[data-i18n-html]").forEach(el => {
+        const k = el.getAttribute("data-i18n-html");
+        if (t[k]) el.innerHTML = t[k];
+      });
+      document.getElementById("shot1").src = t.shots[0];
+      document.getElementById("shot2").src = t.shots[1];
+      document.getElementById("shot3").src = t.shots[2];
+      document.getElementById("langToggle").textContent = t.toggle;
+      try { localStorage.setItem("gb_lang", lang); } catch (_) {}
+    }
+
+    const saved = (() => { try { return localStorage.getItem("gb_lang"); } catch (_) { return null; } })();
+    const browserLang = (navigator.language || "en").toLowerCase().startsWith("es") ? "es" : "en";
+    let currentLang = saved === "es" || saved === "en" ? saved : browserLang;
+    applyLang(currentLang);
+
+    document.getElementById("langToggle").addEventListener("click", () => {
+      currentLang = currentLang === "es" ? "en" : "es";
+      applyLang(currentLang);
+    });
+  </script>
 </body>
 </html>
