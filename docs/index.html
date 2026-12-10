@@ -5,6 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>GaleryBridge — Respaldo privado y sin pérdida</title>
   <meta name="description" content="Transfiere fotos y videos en calidad 100% original entre tus propios dispositivos por Wi-Fi local o Relay cifrado de extremo a extremo (E2EE)." />
+  <link rel="icon" type="image/png" href="assets/icon-512x512.png" />
+  <meta property="og:title" content="GaleryBridge — Respaldo privado y sin pérdida" />
+  <meta property="og:description" content="Convierte un Android secundario en tu puente personal de respaldo de fotos y videos en calidad 100% original con cifrado E2EE." />
+  <meta property="og:image" content="https://caba314.github.io/galerybridge/assets/feature-1024x500.png" />
+  <meta name="twitter:card" content="summary_large_image" />
   <style>
     :root {
       --bg: #000000;
@@ -29,16 +34,16 @@
     }
 
     .wrap {
-      max-width: 780px;
+      max-width: 820px;
       margin: 0 auto;
-      padding: 48px 24px 64px;
+      padding: 44px 24px 64px;
     }
 
     header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin-bottom: 64px;
+      margin-bottom: 56px;
     }
 
     .brand {
@@ -52,12 +57,12 @@
       color: var(--text);
     }
 
-    .brand-dot {
-      width: 10px;
-      height: 10px;
-      border-radius: 50%;
-      background: var(--accent);
-      box-shadow: 0 0 14px var(--accent);
+    .brand-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      object-fit: cover;
+      border: 1px solid rgba(255, 255, 255, 0.16);
     }
 
     nav a {
@@ -72,7 +77,7 @@
 
     .hero {
       text-align: center;
-      margin-bottom: 52px;
+      margin-bottom: 48px;
     }
 
     .pill {
@@ -100,7 +105,7 @@
     .subtitle {
       font-size: 1.08rem;
       color: var(--muted);
-      max-width: 560px;
+      max-width: 580px;
       margin: 0 auto 32px;
     }
 
@@ -148,6 +153,21 @@
       margin-top: 14px;
       font-size: 0.82rem;
       color: var(--muted);
+    }
+
+    .showcase {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      margin-bottom: 44px;
+    }
+
+    .showcase img {
+      width: 100%;
+      height: auto;
+      border-radius: 18px;
+      border: 1px solid var(--border);
+      display: block;
     }
 
     .grid {
@@ -218,8 +238,9 @@
 
     footer a:hover { color: var(--text); }
 
-    @media (max-width: 540px) {
-      header { margin-bottom: 44px; }
+    @media (max-width: 640px) {
+      header { margin-bottom: 40px; }
+      .showcase { grid-template-columns: 1fr; max-width: 320px; margin: 0 auto 40px; }
       footer a { margin-left: 0; margin-right: 16px; }
     }
   </style>
@@ -228,10 +249,11 @@
   <div class="wrap">
     <header>
       <a class="brand" href="./">
-        <span class="brand-dot"></span>
+        <img class="brand-icon" src="assets/icon-512x512.png" alt="GaleryBridge" />
         GaleryBridge
       </a>
       <nav>
+        <a href="#planes">Planes</a>
         <a href="privacy.html">Privacidad</a>
         <a href="terms.html">Términos</a>
       </nav>
@@ -242,7 +264,7 @@
         <div class="pill">v1.0.0 · Cifrado E2EE · Sin pérdida</div>
         <h1>Tu galería, directo entre tus dispositivos.</h1>
         <p class="subtitle">
-          Envía fotos y videos en calidad 100% original por Wi-Fi local o mediante Relay cifrado de extremo a extremo. Sin cuentas, sin publicidad y sin rastreadores.
+          Convierte cualquier Android secundario en tu puente privado de respaldo de fotos y videos en calidad 100% original — por Wi-Fi local gratis o mediante Relay cifrado de extremo a extremo.
         </p>
 
         <div class="actions">
@@ -256,6 +278,12 @@
         <p class="version-note">
           Android 8.0+ (Receptor y Emisor) · iOS 17+ · Verificación SHA-256 bit a bit
         </p>
+      </section>
+
+      <section class="showcase" aria-label="Capturas de GaleryBridge">
+        <img src="assets/screenshot-1-inicio.png" alt="GaleryBridge Inicio y respaldo en calidad original" loading="lazy" />
+        <img src="assets/screenshot-2-vincular.png" alt="Vinculación rápida por código QR con cifrado E2EE" loading="lazy" />
+        <img src="assets/screenshot-3-ajustes.png" alt="Limpieza automática configurable y Plan Pro" loading="lazy" />
       </section>
 
       <section class="grid">
