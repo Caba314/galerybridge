@@ -1,0 +1,34 @@
+# macOS / ExFAT metadata
+.DS_Store
+._*
+
+# Secrets & signing keys (NEVER commit)
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+keystore.properties
+local.properties
+.env
+.env.*
+
+# Build outputs & binaries
+build/
+**/build/
+.gradle/
+**/.gradle/
+.kotlin/
+**/.kotlin/
+.idea/
+*.iml
+DerivedData/
+*.xcuserstate
+xcuserdata/
+releases/
+*.apk
+*.aab
+*.ipa
+
+# Legacy unused folder
+android-sender/

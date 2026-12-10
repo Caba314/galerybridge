@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GaleryBridge — Respaldo privado y sin pérdida</title>
+  <meta name="description" content="Transfiere fotos y videos en calidad 100% original entre tus propios dispositivos por Wi-Fi local o Relay cifrado de extremo a extremo (E2EE)." />
+  <style>
+    :root {
+      --bg: #000000;
+      --card: rgba(255, 255, 255, 0.04);
+      --card-hover: rgba(255, 255, 255, 0.07);
+      --border: rgba(255, 255, 255, 0.11);
+      --text: #f5f5f7;
+      --muted: #9a9aa3;
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.14);
+      --green: #34d399;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .wrap {
+      max-width: 780px;
+      margin: 0 auto;
+      padding: 48px 24px 64px;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 64px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 1.05rem;
+      letter-spacing: -0.01em;
+      text-decoration: none;
+      color: var(--text);
+    }
+
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 14px var(--accent);
+    }
+
+    nav a {
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 0.9rem;
+      margin-left: 20px;
+      transition: color 0.15s ease;
+    }
+
+    nav a:hover { color: var(--text); }
+
+    .hero {
+      text-align: center;
+      margin-bottom: 52px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      color: var(--accent);
+      font-size: 0.82rem;
+      font-weight: 600;
+      margin-bottom: 22px;
+    }
+
+    h1 {
+      font-size: clamp(2.2rem, 6vw, 3.4rem);
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      line-height: 1.1;
+      margin-bottom: 18px;
+    }
+
+    .subtitle {
+      font-size: 1.08rem;
+      color: var(--muted);
+      max-width: 560px;
+      margin: 0 auto 32px;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 12px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 13px 22px;
+      border-radius: 14px;
+      font-weight: 600;
+      font-size: 0.95rem;
+      text-decoration: none;
+      transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .btn:active { transform: scale(0.98); }
+
+    .btn-primary {
+      background: #ffffff;
+      color: #000000;
+    }
+
+    .btn-primary:hover { background: #e6e6ea; }
+
+    .btn-secondary {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .btn-secondary:hover {
+      background: var(--card-hover);
+      border-color: rgba(255, 255, 255, 0.22);
+    }
+
+    .version-note {
+      margin-top: 14px;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+      margin-bottom: 40px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 22px;
+    }
+
+    .card h3 {
+      font-size: 1rem;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+
+    .card p {
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+
+    .steps {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 26px;
+      margin-bottom: 48px;
+    }
+
+    .steps h2 {
+      font-size: 1.05rem;
+      font-weight: 600;
+      margin-bottom: 14px;
+    }
+
+    .steps ol {
+      padding-left: 20px;
+      color: var(--muted);
+      font-size: 0.93rem;
+    }
+
+    .steps li { margin-bottom: 8px; }
+    .steps strong { color: var(--text); font-weight: 600; }
+
+    footer {
+      border-top: 1px solid var(--border);
+      padding-top: 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    footer a {
+      color: var(--muted);
+      text-decoration: none;
+      margin-left: 16px;
+    }
+
+    footer a:hover { color: var(--text); }
+
+    @media (max-width: 540px) {
+      header { margin-bottom: 44px; }
+      footer a { margin-left: 0; margin-right: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <a class="brand" href="./">
+        <span class="brand-dot"></span>
+        GaleryBridge
+      </a>
+      <nav>
+        <a href="privacy.html">Privacidad</a>
+        <a href="terms.html">Términos</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="pill">v1.0.0 · Cifrado E2EE · Sin pérdida</div>
+        <h1>Tu galería, directo entre tus dispositivos.</h1>
+        <p class="subtitle">
+          Envía fotos y videos en calidad 100% original por Wi-Fi local o mediante Relay cifrado de extremo a extremo. Sin cuentas, sin publicidad y sin rastreadores.
+        </p>
+
+        <div class="actions">
+          <a class="btn btn-primary" href="https://github.com/Caba314/galerybridge/releases/latest/download/GaleryBridge-v1.0.0.apk">
+            Descargar para Android (.apk)
+          </a>
+          <a class="btn btn-secondary" href="https://github.com/Caba314/galerybridge/releases/latest">
+            iOS (.ipa · AltStore / SideStore)
+          </a>
+        </div>
+        <p class="version-note">
+          Android 8.0+ (Receptor y Emisor) · iOS 17+ · Verificación SHA-256 bit a bit
+        </p>
+      </section>
+
+      <section class="grid">
+        <article class="card">
+          <h3>Calidad 100% original</h3>
+          <p>Conserva HEIC, RAW, ProRAW y videos 4K sin recomprimir ni alterar metadatos EXIF.</p>
+        </article>
+        <article class="card">
+          <h3>Privacidad Zero-Knowledge</h3>
+          <p>Cifrado TLS local y AES-256-GCM de extremo a extremo. El servidor Relay nunca puede leer tus archivos.</p>
+        </article>
+        <article class="card">
+          <h3>Limpieza automática</h3>
+          <p>Libera copias locales en el dispositivo receptor tras 1, 2, 7, 15 o 30 días sin volver a subirlas.</p>
+        </article>
+      </section>
+
+      <section class="steps">
+        <h2>Configuración en 30 segundos</h2>
+        <ol>
+          <li><strong>Instala GaleryBridge</strong> en el dispositivo receptor (Android) y en tu teléfono emisor (iPhone o Android).</li>
+          <li><strong>Escanea el código QR</strong> que aparece en el receptor para vincular ambos dispositivos de forma cifrada.</li>
+          <li><strong>Listo:</strong> tus fotos y videos se sincronizan por Wi-Fi local automáticamente, o vía Relay E2EE cuando estás fuera de casa.</li>
+        </ol>
+      </section>
+    </main>
+
+    <footer>
+      <span>© 2026 GaleryBridge · Software independiente</span>
+      <div>
+        <a href="privacy.html">Política de Privacidad</a>
+        <a href="terms.html">Términos de Servicio</a>
+        <a href="OPEN_SOURCE_LICENSES.md">Licencias Open Source</a>
+      </div>
+    </footer>
+  </div>
+</body>
+</html>

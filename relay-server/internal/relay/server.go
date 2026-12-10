@@ -1,0 +1,276 @@
+package relay
+
+import (
+	"bufio"
+	"encoding/json"
+	"errors"
+	"io"
+	"log"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/coder/websocket"
+)
+
+const (
+	defaultMaxBodyBytes int64 = 36 * 1024 * 1024 // 32 MiB chunk + AES-GCM / JSON overhead
+)
+
+var copyBufPool = sync.Pool{
+	New: func() any {
+		buf := make([]byte, 64*1024)
+		return &buf
+	},
+}
+
+// Config controls Relay server limits and authentication.
+type Config struct {
+	AuthSecret         string
+	MaxBodyBytes       int64
+	MaxTunnels         int
+	MaxStreamsPerPixel int
+	StreamTimeout      time.Duration
+}
+
+// Server is the zero-knowledge HTTP/WebSocket multiplexed relay server.
+type Server struct {
+	cfg       Config
+	hub       *Hub
+	startedAt time.Time
+	mux       *http.ServeMux
+}
+
+func NewServer(cfg Config) *Server {
+	if cfg.MaxBodyBytes <= 0 {
+		cfg.MaxBodyBytes = defaultMaxBodyBytes
+	}
+	if cfg.StreamTimeout <= 0 {
+		cfg.StreamTimeout = 10 * time.Minute
+	}
+	s := &Server{
+		cfg:       cfg,
+		hub:       NewHub(cfg.MaxTunnels, cfg.MaxStreamsPerPixel),
+		startedAt: time.Now().UTC(),
+		mux:       http.NewServeMux(),
+	}
+	s.mux.HandleFunc("/health", s.handleHealth)
+	s.mux.HandleFunc("/v1/tunnel/register", s.handleTunnelRegister)
+	s.mux.HandleFunc("/r/", s.handleRelayProxy)
+	return s
+}
+
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	s.mux.ServeHTTP(w, r)
+}
+
+func (s *Server) Hub() *Hub {
+	return s.hub
+}
+
+func (s *Server) Shutdown() {
+	s.hub.CloseAll()
+}
+
+func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeJSONError(w, http.StatusMethodNotAllowed, "method_not_allowed")
+		return
+	}
+	stats := s.hub.Stats()
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status":            "ok",
+		"service":           "pixelvault-relay",
+		"protocol":          1,
+		"uptimeSec":         int64(time.Since(s.startedAt).Seconds()),
+		"connectedTunnels":  stats.ConnectedTunnels,
+		"activeStreams":     stats.ActiveStreams,
+		"totalBytesRelayed": stats.TotalBytes,
+	})
+}
+
+func (s *Server) handleTunnelRegister(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeJSONError(w, http.StatusMethodNotAllowed, "method_not_allowed")
+		return
+	}
+	pixelID := strings.TrimSpace(r.URL.Query().Get("pixelId"))
+	if !IsValidPixelID(pixelID) {
+		writeJSONError(w, http.StatusBadRequest, "invalid_pixel_id")
+		return
+	}
+	if !VerifyTunnelAuth(s.cfg.AuthSecret, pixelID, r) {
+		writeJSONError(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+
+	ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{
+		CompressionMode: websocket.CompressionDisabled, // payloads are already E2EE ciphertext
+	})
+	if err != nil {
+		log.Printf("[relay] websocket accept failed pixelId=%s err=%v", pixelID, err)
+		return
+	}
+	ws.SetReadLimit(-1)
+
+	session := NewMuxClient(ws)
+	ts, err := s.hub.Register(pixelID, session)
+	if err != nil {
+		_ = session.Close()
+		_ = ws.Close(websocket.StatusTryAgainLater, err.Error())
+		log.Printf("[relay] hub register rejected pixelId=%s err=%v", pixelID, err)
+		return
+	}
+	defer s.hub.Unregister(ts)
+
+	log.Printf("[relay] tunnel connected pixelId=%s", pixelID)
+	<-session.CloseChan()
+	log.Printf("[relay] tunnel disconnected pixelId=%s bytesRelayed=%d", pixelID, ts.BytesRelayed())
+}
+
+// handleRelayProxy forwards /r/{pixelId}/v1/{rest...} directly to the target Pixel over Yamux.
+// Pure in-memory streaming: zero disk writes, zero decryption, zero inspection of auth or media.
+func (s *Server) handleRelayProxy(w http.ResponseWriter, r *http.Request) {
+	// Path format: /r/{pixelId}/v1/{...}
+	trimmed := strings.TrimPrefix(r.URL.Path, "/r/")
+	slashIdx := strings.IndexByte(trimmed, '/')
+	if slashIdx <= 0 {
+		writeJSONError(w, http.StatusBadRequest, "invalid_relay_path")
+		return
+	}
+	pixelID := trimmed[:slashIdx]
+	targetPath := trimmed[slashIdx:]
+	if !IsValidPixelID(pixelID) {
+		writeJSONError(w, http.StatusBadRequest, "invalid_pixel_id")
+		return
+	}
+	if !strings.HasPrefix(targetPath, "/v1/") {
+		writeJSONError(w, http.StatusForbidden, "invalid_target_path")
+		return
+	}
+	if r.ContentLength > s.cfg.MaxBodyBytes {
+		writeJSONError(w, http.StatusRequestEntityTooLarge, "payload_too_large")
+		return
+	}
+
+	stream, release, err := s.hub.OpenStream(pixelID)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrPixelOffline):
+			writeJSONError(w, http.StatusServiceUnavailable, "pixel_offline")
+		case errors.Is(err, ErrTooManyStreams):
+			writeJSONError(w, http.StatusTooManyRequests, "too_many_streams")
+		default:
+			writeJSONError(w, http.StatusBadGateway, "tunnel_stream_error")
+		}
+		return
+	}
+
+	var bytesRelayed int64
+	defer func() {
+		release(bytesRelayed)
+	}()
+
+	_ = stream.SetDeadline(time.Now().Add(s.cfg.StreamTimeout))
+
+	// Cancel the stream if the HTTP client disconnects mid-upload.
+	done := make(chan struct{})
+	go func() {
+		select {
+		case <-r.Context().Done():
+			_ = stream.SetDeadline(time.Now())
+		case <-done:
+		}
+	}()
+	defer close(done)
+
+	// Build outbound HTTP/1.1 request to send over the Yamux stream to the Pixel.
+	limitedBody := http.MaxBytesReader(w, r.Body, s.cfg.MaxBodyBytes)
+	outReq := r.Clone(r.Context())
+	outReq.URL = &url.URL{
+		Path:     targetPath,
+		RawQuery: r.URL.RawQuery,
+	}
+	outReq.RequestURI = ""
+	outReq.Host = "pixelvault.local"
+	outReq.Header = r.Header.Clone()
+	// Strip hop-by-hop headers and force single-request stream semantics.
+	stripHopByHopHeaders(outReq.Header)
+	outReq.Header.Set("Connection", "close")
+	outReq.Header.Set("X-PixelVault-Relayed", "1")
+	outReq.Body = limitedBody
+	outReq.Close = true
+
+	if err := outReq.Write(stream); err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			writeJSONError(w, http.StatusRequestEntityTooLarge, "payload_too_large")
+			return
+		}
+		writeJSONError(w, http.StatusBadGateway, "upstream_write_failed")
+		return
+	}
+	if r.ContentLength > 0 {
+		bytesRelayed += r.ContentLength
+	}
+
+	resp, err := http.ReadResponse(bufio.NewReaderSize(stream, 32*1024), outReq)
+	if err != nil {
+		writeJSONError(w, http.StatusBadGateway, "upstream_read_failed")
+		return
+	}
+	defer resp.Body.Close()
+
+	dstHeaders := w.Header()
+	for k, vals := range resp.Header {
+		if isHopByHopHeader(k) {
+			continue
+		}
+		for _, v := range vals {
+			dstHeaders.Add(k, v)
+		}
+	}
+	w.WriteHeader(resp.StatusCode)
+
+	bufPtr := copyBufPool.Get().(*[]byte)
+	defer copyBufPool.Put(bufPtr)
+	n, _ := io.CopyBuffer(w, resp.Body, *bufPtr)
+	bytesRelayed += n
+}
+
+func stripHopByHopHeaders(h http.Header) {
+	for _, name := range []string{
+		"Connection",
+		"Keep-Alive",
+		"Proxy-Authenticate",
+		"Proxy-Authorization",
+		"Te",
+		"Trailers",
+		"Transfer-Encoding",
+		"Upgrade",
+	} {
+		h.Del(name)
+	}
+}
+
+func isHopByHopHeader(name string) bool {
+	switch strings.ToLower(name) {
+	case "connection", "keep-alive", "proxy-authenticate", "proxy-authorization",
+		"te", "trailers", "transfer-encoding", "upgrade":
+		return true
+	default:
+		return false
+	}
+}
+
+func writeJSON(w http.ResponseWriter, status int, payload any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(payload)
+}
+
+func writeJSONError(w http.ResponseWriter, status int, code string) {
+	writeJSON(w, status, map[string]string{"error": code})
+}

@@ -1,0 +1,131 @@
+{
+  "fill" : {
+    "linear-gradient" : [
+      "extended-srgb:0.13000,0.53000,0.98000,1.00000",
+      "extended-srgb:0.04500,0.23000,0.68000,1.00000"
+    ]
+  },
+  "fill-specializations" : [
+    {
+      "appearance" : "dark",
+      "value" : {
+        "linear-gradient" : [
+          "extended-srgb:0.10500,0.11800,0.15500,1.00000",
+          "extended-srgb:0.02400,0.02800,0.04200,1.00000"
+        ]
+      }
+    },
+    {
+      "appearance" : "tinted",
+      "value" : {
+        "linear-gradient" : [
+          "extended-srgb:0.14500,0.15000,0.17000,1.00000",
+          "extended-srgb:0.03500,0.03800,0.04800,1.00000"
+        ]
+      }
+    }
+  ],
+  "groups" : [
+    {
+      "blur-material" : 0.14,
+      "layers" : [
+        {
+          "fill" : {
+            "linear-gradient" : [
+              "extended-srgb:1.00000,1.00000,1.00000,1.00000",
+              "extended-srgb:0.84000,0.91000,1.00000,1.00000"
+            ]
+          },
+          "fill-specializations" : [
+            {
+              "appearance" : "dark",
+              "value" : {
+                "linear-gradient" : [
+                  "extended-srgb:0.58000,0.89000,1.00000,1.00000",
+                  "extended-srgb:0.18000,0.54000,0.98000,1.00000"
+                ]
+              }
+            },
+            {
+              "appearance" : "tinted",
+              "value" : {
+                "linear-gradient" : [
+                  "extended-srgb:0.97000,0.98000,1.00000,1.00000",
+                  "extended-srgb:0.70000,0.72000,0.77000,1.00000"
+                ]
+              }
+            }
+          ],
+          "glass" : true,
+          "image-name" : "front-photo-card.svg",
+          "name" : "Front Card"
+        }
+      ],
+      "lighting" : "individual",
+      "name" : "Hero Photo",
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.55
+      },
+      "specular" : true,
+      "translucency" : {
+        "enabled" : false,
+        "value" : 0.0
+      }
+    },
+    {
+      "blur-material" : 0.35,
+      "layers" : [
+        {
+          "fill" : {
+            "linear-gradient" : [
+              "extended-srgb:0.64000,0.84000,1.00000,1.00000",
+              "extended-srgb:0.35000,0.62000,0.96000,1.00000"
+            ]
+          },
+          "fill-specializations" : [
+            {
+              "appearance" : "dark",
+              "value" : {
+                "linear-gradient" : [
+                  "extended-srgb:0.19000,0.34000,0.56000,1.00000",
+                  "extended-srgb:0.08000,0.16000,0.32000,1.00000"
+                ]
+              }
+            },
+            {
+              "appearance" : "tinted",
+              "value" : {
+                "linear-gradient" : [
+                  "extended-srgb:0.48000,0.50000,0.55000,1.00000",
+                  "extended-srgb:0.27000,0.29000,0.34000,1.00000"
+                ]
+              }
+            }
+          ],
+          "glass" : true,
+          "image-name" : "back-vault-card.svg",
+          "name" : "Back Card",
+          "opacity" : 0.72
+        }
+      ],
+      "lighting" : "individual",
+      "name" : "Back Vault",
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.36
+      },
+      "specular" : true,
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.32
+      }
+    }
+  ],
+  "supported-platforms" : {
+    "circles" : [
+      "watchOS"
+    ],
+    "squares" : "shared"
+  }
+}

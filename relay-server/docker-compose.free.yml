@@ -1,0 +1,31 @@
+services:
+  relay:
+    build: .
+    restart: unless-stopped
+    environment:
+      PORT: "8080"
+      RELAY_AUTH_SECRET: "${RELAY_AUTH_SECRET:-}"
+      MAX_BODY_MB: "36"
+      MAX_TUNNELS: "2000"
+      MAX_STREAMS_PER_PIXEL: "8"
+    expose:
+      - "8080"
+
+  # Free HTTPS tunnel via Cloudflare (no open router ports, no public IP needed).
+  # - With CLOUDFLARE_TUNNEL_TOKEN set in .env -> permanent custom HTTPS URL.
+  # - Without token -> instant free https://*.trycloudflare.com URL (check `docker compose -f docker-compose.free.yml logs cloudflared`).
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    depends_on:
+      - relay
+    command: >
+      sh -c '
+      if [ -n "$$CLOUDFLARE_TUNNEL_TOKEN" ]; then
+        exec cloudflared tunnel --no-autoupdate run --token "$$CLOUDFLARE_TUNNEL_TOKEN";
+      else
+        exec cloudflared tunnel --no-autoupdate --url http://relay:8080;
+      fi
+      '
+    environment:
+      CLOUDFLARE_TUNNEL_TOKEN: "${CLOUDFLARE_TUNNEL_TOKEN:-}"

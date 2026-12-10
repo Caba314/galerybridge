@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Política de Privacidad — GaleryBridge</title>
+  <style>
+    :root { --bg:#000; --card:rgba(255,255,255,.04); --border:rgba(255,255,255,.11); --text:#f5f5f7; --muted:#9a9aa3; --accent:#38bdf8; }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); line-height:1.65; }
+    .wrap { max-width:720px; margin:0 auto; padding:44px 24px 64px; }
+    a { color:var(--accent); text-decoration:none; }
+    a:hover { text-decoration:underline; }
+    .back { display:inline-block; margin-bottom:28px; font-size:.9rem; }
+    h1 { font-size:2rem; letter-spacing:-.02em; margin-bottom:8px; }
+    .date { color:var(--muted); font-size:.88rem; margin-bottom:28px; }
+    h2 { font-size:1.1rem; margin:26px 0 8px; }
+    p, li { color:var(--muted); font-size:.95rem; margin-bottom:10px; }
+    ul { padding-left:20px; }
+    strong { color:var(--text); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <a class="back" href="./">← Volver a GaleryBridge</a>
+    <h1>Política de Privacidad</h1>
+    <p class="date">Última actualización: 2026</p>
+
+    <p><strong>GaleryBridge</strong> es una herramienta de respaldo local y cifrado de extremo a extremo (E2EE) diseñada para transferir fotos y videos únicamente entre tus propios dispositivos.</p>
+
+    <h2>1. Datos que recopilamos</h2>
+    <p><strong>Ninguno.</strong> GaleryBridge no requiere registro de cuenta, no recopila información personal identificable, no incluye analítica de terceros ni SDKs de publicidad.</p>
+
+    <h2>2. Acceso a tu fototeca y almacenamiento</h2>
+    <ul>
+      <li>En el dispositivo emisor (iOS/Android), el permiso de Fotos se utiliza exclusivamente para leer y transferir los archivos originales que elijas respaldar.</li>
+      <li>En el dispositivo receptor (Android), el permiso de almacenamiento se utiliza exclusivamente para guardar tus archivos en <code>Pictures/GaleryBridge/</code> y liberar copias locales según el periodo de retención que configures.</li>
+    </ul>
+
+    <h2>3. Cifrado y servidor Relay Zero-Knowledge</h2>
+    <ul>
+      <li>Cuando ambos dispositivos están en la misma red Wi-Fi, la transferencia ocurre directamente por red local sobre TLS con certificado fijado (certificate pinning).</li>
+      <li>Cuando estás fuera de tu red local, el tráfico puede transitar por un servidor Relay con cifrado <strong>AES-256-GCM de extremo a extremo</strong> usando una clave generada localmente en tu dispositivo. El Relay no almacena fotos, no conoce tu clave y no puede descifrar el contenido.</li>
+    </ul>
+
+    <h2>4. Terceros y eliminación de datos</h2>
+    <p>GaleryBridge no comparte información con terceros. Puedes desvincular tus dispositivos o desinstalar la app en cualquier momento para eliminar todas las credenciales locales almacenadas en Keychain / EncryptedSharedPreferences.</p>
+  </div>
+</body>
+</html>

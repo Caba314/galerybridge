@@ -1,0 +1,510 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		B10000010000000000000001 /* PixelVaultApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000010000000000000001 /* PixelVaultApp.swift */; };
+		B10000020000000000000002 /* DashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000020000000000000002 /* DashboardView.swift */; };
+		B10000030000000000000003 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B20000030000000000000003 /* Assets.xcassets */; };
+		B10000040000000000000004 /* TransferModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000040000000000000004 /* TransferModels.swift */; };
+		B10000050000000000000005 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000050000000000000005 /* KeychainStore.swift */; };
+		B10000060000000000000006 /* PinnedTlsSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000060000000000000006 /* PinnedTlsSession.swift */; };
+		B10000070000000000000007 /* PixelDiscoveryService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000070000000000000007 /* PixelDiscoveryService.swift */; };
+		B10000080000000000000008 /* TransferInventoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000080000000000000008 /* TransferInventoryStore.swift */; };
+		B10000090000000000000009 /* SyncEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000090000000000000009 /* SyncEngine.swift */; };
+		B100000A000000000000000A /* PixelVaultShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000110000000000000011 /* PixelVaultShared.swift */; };
+		B100000B000000000000000B /* PixelVaultShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000110000000000000011 /* PixelVaultShared.swift */; };
+		B100000C000000000000000C /* PixelVaultWidgetsBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000120000000000000012 /* PixelVaultWidgetsBundle.swift */; };
+		B100000D000000000000000D /* PixelVaultWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = B20000130000000000000013 /* PixelVaultWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		B100000E000000000000000E /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = B20000170000000000000017 /* AppIcon.icon */; };
+		B100000F000000000000000F /* LiquidDesignSystem.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000180000000000000018 /* LiquidDesignSystem.swift */; };
+		B10000100000000000000010 /* PairingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000190000000000000019 /* PairingView.swift */; };
+		B10000110000000000000011 /* HomeTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200001A000000000000001A /* HomeTabView.swift */; };
+		B10000120000000000000012 /* ActivityTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200001B000000000000001B /* ActivityTabView.swift */; };
+		B10000130000000000000013 /* SettingsTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200001C000000000000001C /* SettingsTabView.swift */; };
+		B10000140000000000000014 /* BackgroundTransferCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200001D000000000000001D /* BackgroundTransferCoordinator.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		BA0000010000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B70000010000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = B50000020000000000000002;
+			remoteInfo = PixelVaultWidgets;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		BA0000030000000000000003 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				B100000D000000000000000D /* PixelVaultWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		B20000000000000000000000 /* PixelVault.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PixelVault.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B20000010000000000000001 /* PixelVaultApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PixelVaultApp.swift; sourceTree = "<group>"; };
+		B20000020000000000000002 /* DashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardView.swift; sourceTree = "<group>"; };
+		B20000030000000000000003 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		B20000040000000000000004 /* TransferModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransferModels.swift; sourceTree = "<group>"; };
+		B20000050000000000000005 /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
+		B20000060000000000000006 /* PinnedTlsSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PinnedTlsSession.swift; sourceTree = "<group>"; };
+		B20000070000000000000007 /* PixelDiscoveryService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PixelDiscoveryService.swift; sourceTree = "<group>"; };
+		B20000080000000000000008 /* TransferInventoryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransferInventoryStore.swift; sourceTree = "<group>"; };
+		B20000090000000000000009 /* SyncEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncEngine.swift; sourceTree = "<group>"; };
+		B20000100000000000000010 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		B20000110000000000000011 /* PixelVaultShared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PixelVaultShared.swift; sourceTree = "<group>"; };
+		B20000120000000000000012 /* PixelVaultWidgetsBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PixelVaultWidgetsBundle.swift; sourceTree = "<group>"; };
+		B20000130000000000000013 /* PixelVaultWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = PixelVaultWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		B20000140000000000000014 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		B20000150000000000000015 /* PixelVault.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = PixelVault.entitlements; sourceTree = "<group>"; };
+		B20000160000000000000016 /* PixelVaultWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = PixelVaultWidgets.entitlements; sourceTree = "<group>"; };
+		B20000170000000000000017 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIcon.icon; sourceTree = "<group>"; };
+		B20000180000000000000018 /* LiquidDesignSystem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiquidDesignSystem.swift; sourceTree = "<group>"; };
+		B20000190000000000000019 /* PairingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingView.swift; sourceTree = "<group>"; };
+		B200001A000000000000001A /* HomeTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeTabView.swift; sourceTree = "<group>"; };
+		B200001B000000000000001B /* ActivityTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityTabView.swift; sourceTree = "<group>"; };
+		B200001C000000000000001C /* SettingsTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsTabView.swift; sourceTree = "<group>"; };
+		B200001D000000000000001D /* BackgroundTransferCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundTransferCoordinator.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		B30000010000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B30000020000000000000002 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		B40000010000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				B40000020000000000000002 /* PixelVault */,
+				B40000060000000000000006 /* Shared */,
+				B40000070000000000000007 /* PixelVaultWidgets */,
+				B40000030000000000000003 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		B40000020000000000000002 /* PixelVault */ = {
+			isa = PBXGroup;
+			children = (
+				B20000010000000000000001 /* PixelVaultApp.swift */,
+				B20000020000000000000002 /* DashboardView.swift */,
+				B40000080000000000000008 /* Views */,
+				B40000040000000000000004 /* Models */,
+				B40000050000000000000005 /* Services */,
+				B20000030000000000000003 /* Assets.xcassets */,
+				B20000170000000000000017 /* AppIcon.icon */,
+				B20000100000000000000010 /* Info.plist */,
+				B20000150000000000000015 /* PixelVault.entitlements */,
+			);
+			path = PixelVault;
+			sourceTree = "<group>";
+		};
+		B40000030000000000000003 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				B20000000000000000000000 /* PixelVault.app */,
+				B20000130000000000000013 /* PixelVaultWidgets.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		B40000040000000000000004 /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				B20000040000000000000004 /* TransferModels.swift */,
+			);
+			path = Models;
+			sourceTree = "<group>";
+		};
+		B40000050000000000000005 /* Services */ = {
+			isa = PBXGroup;
+			children = (
+				B20000050000000000000005 /* KeychainStore.swift */,
+				B20000060000000000000006 /* PinnedTlsSession.swift */,
+				B20000070000000000000007 /* PixelDiscoveryService.swift */,
+				B20000080000000000000008 /* TransferInventoryStore.swift */,
+				B20000090000000000000009 /* SyncEngine.swift */,
+				B200001D000000000000001D /* BackgroundTransferCoordinator.swift */,
+			);
+			path = Services;
+			sourceTree = "<group>";
+		};
+		B40000080000000000000008 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				B20000180000000000000018 /* LiquidDesignSystem.swift */,
+				B20000190000000000000019 /* PairingView.swift */,
+				B200001A000000000000001A /* HomeTabView.swift */,
+				B200001B000000000000001B /* ActivityTabView.swift */,
+				B200001C000000000000001C /* SettingsTabView.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		B40000060000000000000006 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				B20000110000000000000011 /* PixelVaultShared.swift */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		B40000070000000000000007 /* PixelVaultWidgets */ = {
+			isa = PBXGroup;
+			children = (
+				B20000120000000000000012 /* PixelVaultWidgetsBundle.swift */,
+				B20000140000000000000014 /* Info.plist */,
+				B20000160000000000000016 /* PixelVaultWidgets.entitlements */,
+			);
+			path = PixelVaultWidgets;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		B50000010000000000000001 /* PixelVault */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B80000020000000000000002 /* Build configuration list for PBXNativeTarget "PixelVault" */;
+			buildPhases = (
+				B60000010000000000000001 /* Sources */,
+				B30000010000000000000001 /* Frameworks */,
+				B60000020000000000000002 /* Resources */,
+				BA0000030000000000000003 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				BA0000020000000000000002 /* PBXTargetDependency */,
+			);
+			name = PixelVault;
+			productName = PixelVault;
+			productReference = B20000000000000000000000 /* PixelVault.app */;
+			productType = "com.apple.product-type.application";
+		};
+		B50000020000000000000002 /* PixelVaultWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B80000030000000000000003 /* Build configuration list for PBXNativeTarget "PixelVaultWidgets" */;
+			buildPhases = (
+				B60000030000000000000003 /* Sources */,
+				B30000020000000000000002 /* Frameworks */,
+				B60000040000000000000004 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = PixelVaultWidgets;
+			productName = PixelVaultWidgets;
+			productReference = B20000130000000000000013 /* PixelVaultWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		B70000010000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2600;
+				LastUpgradeCheck = 2600;
+				TargetAttributes = {
+					B50000010000000000000001 = {
+						CreatedOnToolsVersion = 26.0;
+					};
+					B50000020000000000000002 = {
+						CreatedOnToolsVersion = 26.0;
+					};
+				};
+			};
+			buildConfigurationList = B80000010000000000000001 /* Build configuration list for PBXProject "PixelVault" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = es;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				es,
+				Base,
+			);
+			mainGroup = B40000010000000000000001;
+			productRefGroup = B40000030000000000000003 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				B50000010000000000000001 /* PixelVault */,
+				B50000020000000000000002 /* PixelVaultWidgets */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		B60000020000000000000002 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B10000030000000000000003 /* Assets.xcassets in Resources */,
+				B100000E000000000000000E /* AppIcon.icon in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B60000040000000000000004 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		B60000010000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B10000010000000000000001 /* PixelVaultApp.swift in Sources */,
+				B10000020000000000000002 /* DashboardView.swift in Sources */,
+				B10000040000000000000004 /* TransferModels.swift in Sources */,
+				B10000050000000000000005 /* KeychainStore.swift in Sources */,
+				B10000060000000000000006 /* PinnedTlsSession.swift in Sources */,
+				B10000070000000000000007 /* PixelDiscoveryService.swift in Sources */,
+				B10000080000000000000008 /* TransferInventoryStore.swift in Sources */,
+				B10000090000000000000009 /* SyncEngine.swift in Sources */,
+				B100000A000000000000000A /* PixelVaultShared.swift in Sources */,
+				B100000F000000000000000F /* LiquidDesignSystem.swift in Sources */,
+				B10000100000000000000010 /* PairingView.swift in Sources */,
+				B10000110000000000000011 /* HomeTabView.swift in Sources */,
+				B10000120000000000000012 /* ActivityTabView.swift in Sources */,
+				B10000130000000000000013 /* SettingsTabView.swift in Sources */,
+				B10000140000000000000014 /* BackgroundTransferCoordinator.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B60000030000000000000003 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B100000B000000000000000B /* PixelVaultShared.swift in Sources */,
+				B100000C000000000000000C /* PixelVaultWidgetsBundle.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		BA0000020000000000000002 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = B50000020000000000000002 /* PixelVaultWidgets */;
+			targetProxy = BA0000010000000000000001 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		B90000010000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = A4HSKRTCZ3;
+				ENABLE_TESTABILITY = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		B90000020000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = A4HSKRTCZ3;
+				ENABLE_NS_ASSERTIONS = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		B90000030000000000000003 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = PixelVault/PixelVault.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = A4HSKRTCZ3;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = PixelVault/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.pixelvault.ios;
+				PRODUCT_NAME = PixelVault;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		B90000040000000000000004 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = PixelVault/PixelVault.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = A4HSKRTCZ3;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = PixelVault/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.pixelvault.ios;
+				PRODUCT_NAME = PixelVault;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		B90000050000000000000005 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = PixelVaultWidgets/PixelVaultWidgets.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = A4HSKRTCZ3;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = PixelVaultWidgets/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.pixelvault.ios.widgets;
+				PRODUCT_NAME = PixelVaultWidgets;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		B90000060000000000000006 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = PixelVaultWidgets/PixelVaultWidgets.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = A4HSKRTCZ3;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = PixelVaultWidgets/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.pixelvault.ios.widgets;
+				PRODUCT_NAME = PixelVaultWidgets;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		B80000010000000000000001 /* Build configuration list for PBXProject "PixelVault" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B90000010000000000000001 /* Debug */,
+				B90000020000000000000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B80000020000000000000002 /* Build configuration list for PBXNativeTarget "PixelVault" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B90000030000000000000003 /* Debug */,
+				B90000040000000000000004 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B80000030000000000000003 /* Build configuration list for PBXNativeTarget "PixelVaultWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B90000050000000000000005 /* Debug */,
+				B90000060000000000000006 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = B70000010000000000000001 /* Project object */;
+}

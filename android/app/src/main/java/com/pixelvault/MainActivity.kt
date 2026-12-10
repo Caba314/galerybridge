@@ -1,0 +1,1828 @@
+package com.pixelvault
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.Typeface
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.provider.Settings
+import android.text.Editable
+import android.text.InputType
+import android.text.TextWatcher
+import android.view.Gravity
+import android.view.View
+import android.view.WindowInsets
+import android.widget.Button
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.qrcode.QRCodeWriter
+import com.pixelvault.sender.DiscoveredPixelEndpoint
+import com.pixelvault.sender.NsdPixelDiscovery
+import com.pixelvault.sender.PairingCredentials
+import com.pixelvault.sender.PixelTlsClient
+import com.pixelvault.sender.SenderService
+import com.pixelvault.sender.SenderStateStore
+import com.pixelvault.ui.OledGlassUi
+import java.net.Inet4Address
+import java.net.NetworkInterface
+import java.util.Locale
+import java.util.concurrent.Executors
+
+class MainActivity : Activity() {
+
+    private enum class AppTab { HOME, ACTIVITY, SETTINGS }
+
+    companion object {
+        private const val REQ_RECEIVER_PERMISSIONS = 101
+        private const val REQ_SENDER_PERMISSIONS = 102
+    }
+
+    private lateinit var receiverStore: PixelVaultStore
+    private lateinit var senderStore: SenderStateStore
+    private var nsdDiscovery: NsdPixelDiscovery? = null
+    private val ioExecutor = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    private var currentRole: AppRole? = null
+    private var selectedTab: AppTab = AppTab.HOME
+    private var latestReceiverSnapshot: PixelVaultStore.Snapshot? = null
+    private var discoveredPixels: List<DiscoveredPixelEndpoint> = emptyList()
+    private var isPairingInFlight = false
+    private var pairingError: String? = null
+    private var senderSettingsError: String? = null
+
+    // Persistent form drafts across re-renders
+    private var draftAlias: String? = null
+    private var draftPort: String? = null
+    private var draftRelayUrl: String? = null
+    private var draftRelayToken: String? = null
+    private var showAdvancedRelayConfig: Boolean = false
+    private var draftSenderHost: String = ""
+    private var draftSenderPort: String = "8443"
+    private var draftSenderCode: String = ""
+    private var draftSenderName: String = Build.MODEL ?: "Android"
+    private var draftSenderRelayUrl: String? = null
+    private var draftRemoteHost: String? = null
+    private var draftRemotePort: String? = null
+
+    private lateinit var rootContainer: FrameLayout
+    private var scrollView: ScrollView? = null
+    private var tabContentContainer: LinearLayout? = null
+    private var headerTitleView: TextView? = null
+    private var headerRolePill: TextView? = null
+    private var tabButtons: MutableMap<AppTab, TextView> = mutableMapOf()
+
+    private val receiverListener: (PixelVaultStore.Snapshot) -> Unit = { snap ->
+        mainHandler.post {
+            latestReceiverSnapshot = snap
+            if (draftAlias == null) draftAlias = snap.instanceAlias
+            if (draftPort == null) draftPort = snap.preferredPort.toString()
+            if (draftRelayUrl == null) draftRelayUrl = snap.relayUrl
+            if (draftRelayToken == null) draftRelayToken = snap.relayToken
+            if (currentRole == AppRole.RECEIVER) {
+                renderActiveScreen()
+            }
+        }
+    }
+
+    private val senderListener: () -> Unit = {
+        mainHandler.post {
+            if (currentRole == AppRole.SENDER) {
+                renderActiveScreen()
+            }
+        }
+    }
+
+    private val countdownRunnable = object : Runnable {
+        override fun run() {
+            receiverStore.clearExpiredPairingIfNeeded()
+            val snap = receiverStore.getSnapshot()
+            latestReceiverSnapshot = snap
+            if (currentRole == AppRole.RECEIVER && snap.pairingCode != null && snap.pairingSecondsRemaining > 0) {
+                if (selectedTab == AppTab.HOME) {
+                    renderActiveScreen()
+                }
+                schedulePairingCountdown()
+            }
+        }
+    }
+
+    private fun schedulePairingCountdown() {
+        mainHandler.removeCallbacks(countdownRunnable)
+        val snap = latestReceiverSnapshot ?: receiverStore.getSnapshot()
+        if (currentRole == AppRole.RECEIVER && snap.pairingCode != null && snap.pairingSecondsRemaining > 0) {
+            mainHandler.postDelayed(countdownRunnable, 1000L)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        applyPureOledWindowChrome()
+
+        receiverStore = PixelVaultStore.getInstance(this)
+        senderStore = SenderStateStore.getInstance(this)
+        currentRole = DeviceRoleStore.getRole(this)
+
+        rootContainer = FrameLayout(this).apply {
+            isFocusable = true
+            isFocusableInTouchMode = true
+            setBackgroundColor(OledGlassUi.BG_PURE_BLACK)
+            setOnApplyWindowInsetsListener { view, insets ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    val bars = insets.getInsets(
+                        WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout(),
+                    )
+                    view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+                } else {
+                    @Suppress("DEPRECATION")
+                    view.setPadding(
+                        insets.systemWindowInsetLeft,
+                        insets.systemWindowInsetTop,
+                        insets.systemWindowInsetRight,
+                        insets.systemWindowInsetBottom,
+                    )
+                }
+                insets
+            }
+        }
+        setContentView(rootContainer)
+        rootContainer.requestApplyInsets()
+
+        buildCurrentModeUI()
+        if (!handlePairingIntent(intent)) {
+            if (currentRole == AppRole.RECEIVER) {
+                ensureReceiverStartup()
+            } else if (currentRole == AppRole.SENDER) {
+                ensureSenderStartup()
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handlePairingIntent(intent)
+    }
+
+    private var cachedQrPayload: String? = null
+    private var cachedQrBitmap: Bitmap? = null
+
+    private fun handlePairingIntent(intent: Intent?): Boolean {
+        val uri = intent?.data ?: return false
+        if ((!uri.scheme.equals("galerybridge", ignoreCase = true) && !uri.scheme.equals("pixelvault", ignoreCase = true)) ||
+            !uri.host.equals("pair", ignoreCase = true)
+        ) {
+            return false
+        }
+        val code = uri.getQueryParameter("code")?.trim().orEmpty()
+        val lanHost = uri.getQueryParameter("host")?.trim().orEmpty()
+        val remoteHost = uri.getQueryParameter("remote")?.trim().orEmpty()
+        val relayUrl = uri.getQueryParameter("relay")?.trim().orEmpty()
+        val port = uri.getQueryParameter("port")?.trim()?.toIntOrNull()?.takeIf { it in 1..65535 } ?: 8443
+        val targetHost = lanHost.ifBlank { remoteHost }
+        if (code.length != 6 || targetHost.isBlank()) return false
+
+        if (currentRole != AppRole.SENDER) {
+            applySelectedRole(AppRole.SENDER)
+        }
+        selectedTab = AppTab.HOME
+        draftSenderHost = targetHost
+        draftSenderPort = port.toString()
+        draftSenderCode = code
+        draftSenderRelayUrl = relayUrl.ifBlank { null }
+        if (remoteHost.isNotBlank()) {
+            draftRemoteHost = remoteHost
+            draftRemotePort = port.toString()
+        }
+        renderActiveScreen()
+        performSenderPairing()
+        return true
+    }
+
+    override fun onStart() {
+        super.onStart()
+        receiverStore.addListener(receiverListener)
+        senderStore.addListener(senderListener)
+        if (currentRole == AppRole.SENDER) {
+            startSenderDiscovery()
+        } else if (currentRole == AppRole.RECEIVER) {
+            schedulePairingCountdown()
+        }
+        renderActiveScreen()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        renderActiveScreen()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        mainHandler.removeCallbacks(countdownRunnable)
+        receiverStore.removeListener(receiverListener)
+        senderStore.removeListener(senderListener)
+        stopSenderDiscovery()
+    }
+
+    override fun onDestroy() {
+        mainHandler.removeCallbacksAndMessages(null)
+        ioExecutor.shutdownNow()
+        super.onDestroy()
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_RECEIVER_PERMISSIONS) {
+            if (hasReceiverStoragePermission()) {
+                receiverStore.setLastError(null)
+                startReceiverService()
+                autoGeneratePairingCodeIfUnpaired()
+            } else {
+                receiverStore.setLastError("Se requiere permiso de almacenamiento para guardar en Pictures/GaleryBridge.")
+            }
+            renderActiveScreen()
+        } else if (requestCode == REQ_SENDER_PERMISSIONS) {
+            if (hasSenderMediaPermission() && senderStore.loadCredentials() != null) {
+                SenderService.start(this, SenderService.ACTION_SYNC_NOW)
+            }
+            renderActiveScreen()
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun applyPureOledWindowChrome() {
+        window.statusBarColor = OledGlassUi.BG_PURE_BLACK
+        window.navigationBarColor = OledGlassUi.BG_PURE_BLACK
+        window.decorView.setBackgroundColor(OledGlassUi.BG_PURE_BLACK)
+    }
+
+    // MARK: - Top-level Navigation Shell
+
+    private fun buildCurrentModeUI() {
+        rootContainer.removeAllViews()
+        tabButtons.clear()
+        scrollView = null
+        tabContentContainer = null
+
+        val role = currentRole
+        if (role == null) {
+            rootContainer.addView(buildRoleOnboardingView())
+            return
+        }
+
+        val shell = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(OledGlassUi.BG_PURE_BLACK)
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+            )
+        }
+
+        // Top Bar
+        val topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(OledGlassUi.BG_PURE_BLACK)
+            setPadding(
+                OledGlassUi.dp(this@MainActivity, 20),
+                OledGlassUi.dp(this@MainActivity, 18),
+                OledGlassUi.dp(this@MainActivity, 20),
+                OledGlassUi.dp(this@MainActivity, 10),
+            )
+        }
+        val titleView = TextView(this).apply {
+            text = "GaleryBridge"
+            textSize = 26f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(OledGlassUi.TEXT_PRIMARY)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val rolePill = OledGlassUi.statusPill(
+            this,
+            if (role == AppRole.RECEIVER) "Receptor" else "Emisor",
+            if (role == AppRole.RECEIVER) OledGlassUi.ACCENT_GREEN else OledGlassUi.ACCENT_CYAN,
+        )
+        headerTitleView = titleView
+        headerRolePill = rolePill
+        topBar.addView(titleView)
+        topBar.addView(rolePill)
+        shell.addView(topBar)
+
+        // Content ScrollView
+        val contentCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(OledGlassUi.BG_PURE_BLACK)
+            setPadding(
+                OledGlassUi.dp(this@MainActivity, 16),
+                OledGlassUi.dp(this@MainActivity, 4),
+                OledGlassUi.dp(this@MainActivity, 16),
+                OledGlassUi.dp(this@MainActivity, 24),
+            )
+        }
+        val scroller = ScrollView(this).apply {
+            setBackgroundColor(OledGlassUi.BG_PURE_BLACK)
+            isFillViewport = true
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                0,
+                1f,
+            )
+            addView(contentCol)
+        }
+        scrollView = scroller
+        tabContentContainer = contentCol
+        shell.addView(scroller)
+
+        // Bottom Tab Bar (pure OLED black with subtle top divider)
+        shell.addView(View(this).apply {
+            setBackgroundColor(0x22FFFFFF)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                OledGlassUi.dp(this@MainActivity, 1),
+            )
+        })
+        val tabBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(OledGlassUi.BG_PURE_BLACK)
+            setPadding(
+                OledGlassUi.dp(this@MainActivity, 12),
+                OledGlassUi.dp(this@MainActivity, 8),
+                OledGlassUi.dp(this@MainActivity, 12),
+                OledGlassUi.dp(this@MainActivity, 12),
+            )
+        }
+        val tabs = listOf(
+            AppTab.HOME to "Inicio",
+            AppTab.ACTIVITY to "Actividad",
+            AppTab.SETTINGS to "Configuración",
+        )
+        for ((tab, label) in tabs) {
+            val btn = TextView(this).apply {
+                text = label
+                textSize = 13f
+                setTypeface(null, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                setPadding(
+                    OledGlassUi.dp(this@MainActivity, 10),
+                    OledGlassUi.dp(this@MainActivity, 10),
+                    OledGlassUi.dp(this@MainActivity, 10),
+                    OledGlassUi.dp(this@MainActivity, 10),
+                )
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = OledGlassUi.dp(this@MainActivity, 4)
+                    marginEnd = OledGlassUi.dp(this@MainActivity, 4)
+                }
+                setOnClickListener {
+                    if (selectedTab != tab) {
+                        selectedTab = tab
+                        clearInputFocus()
+                        scrollView?.scrollTo(0, 0)
+                        renderActiveScreen()
+                    }
+                }
+            }
+            tabButtons[tab] = btn
+            tabBar.addView(btn)
+        }
+        shell.addView(tabBar)
+
+        rootContainer.addView(shell)
+        renderActiveScreen()
+    }
+
+    private fun clearInputFocus() {
+        currentFocus?.clearFocus()
+        rootContainer.requestFocus()
+    }
+
+    private fun buildRoleOnboardingView(): View {
+        val isPixel1 = DeviceRoleStore.isPixelOriginalDevice()
+        val scroller = ScrollView(this).apply {
+            setBackgroundColor(OledGlassUi.BG_PURE_BLACK)
+            isFillViewport = true
+        }
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(OledGlassUi.BG_PURE_BLACK)
+            setPadding(
+                OledGlassUi.dp(this@MainActivity, 20),
+                OledGlassUi.dp(this@MainActivity, 36),
+                OledGlassUi.dp(this@MainActivity, 20),
+                OledGlassUi.dp(this@MainActivity, 32),
+            )
+        }
+
+        col.addView(OledGlassUi.statusPill(this, "Configuración inicial", OledGlassUi.ACCENT_CYAN))
+        col.addView(TextView(this).apply {
+            text = "GaleryBridge"
+            textSize = 32f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(OledGlassUi.TEXT_PRIMARY)
+            setPadding(0, OledGlassUi.dp(this@MainActivity, 12), 0, OledGlassUi.dp(this@MainActivity, 4))
+        })
+        col.addView(OledGlassUi.bodyText(
+            this,
+            "Elige cómo usarás este dispositivo. Puedes cambiarlo después en Configuración.",
+            OledGlassUi.TEXT_SECONDARY,
+            14.5f,
+        ).apply {
+            setPadding(0, 0, 0, OledGlassUi.dp(this@MainActivity, 22))
+        })
+
+        // Card 1: Pixel Receiver
+        val receiverCard = OledGlassUi.glassCard(
+            this,
+            fillColor = if (isPixel1) OledGlassUi.SURFACE_TINT_GREEN else OledGlassUi.SURFACE_CARD,
+            strokeColor = if (isPixel1) OledGlassUi.BORDER_GREEN else OledGlassUi.BORDER_SUBTLE,
+        )
+        if (isPixel1) {
+            receiverCard.addView(OledGlassUi.statusPill(this, "Recomendado", OledGlassUi.ACCENT_GREEN).apply {
+                (layoutParams as LinearLayout.LayoutParams).bottomMargin = OledGlassUi.dp(this@MainActivity, 8)
+            })
+        }
+        receiverCard.addView(OledGlassUi.cardTitle(this, "Receptor"))
+        receiverCard.addView(OledGlassUi.bodyText(
+            this,
+            "Recibe tus fotos y videos en calidad original desde tu iPhone u otro Android en la galería de este dispositivo.",
+            OledGlassUi.TEXT_SECONDARY,
+            13.5f,
+        ).apply {
+            setPadding(0, OledGlassUi.dp(this@MainActivity, 6), 0, OledGlassUi.dp(this@MainActivity, 10))
+        })
+        receiverCard.addView(
+            if (isPixel1) {
+                OledGlassUi.prominentButton(this, "Configurar como Receptor", OledGlassUi.ACCENT_GREEN) {
+                    applySelectedRole(AppRole.RECEIVER)
+                }
+            } else {
+                OledGlassUi.glassButton(this, "Configurar como Receptor", OledGlassUi.ACCENT_GREEN, OledGlassUi.BORDER_GREEN) {
+                    applySelectedRole(AppRole.RECEIVER)
+                }
+            }
+        )
+        col.addView(receiverCard)
+
+        // Card 2: Android Sender
+        val senderCard = OledGlassUi.glassCard(
+            this,
+            fillColor = if (!isPixel1) OledGlassUi.SURFACE_TINT_CYAN else OledGlassUi.SURFACE_CARD,
+            strokeColor = if (!isPixel1) OledGlassUi.BORDER_CYAN else OledGlassUi.BORDER_SUBTLE,
+        )
+        if (!isPixel1) {
+            senderCard.addView(OledGlassUi.statusPill(this, "Recomendado", OledGlassUi.ACCENT_CYAN).apply {
+                (layoutParams as LinearLayout.LayoutParams).bottomMargin = OledGlassUi.dp(this@MainActivity, 8)
+            })
+        }
+        senderCard.addView(OledGlassUi.cardTitle(this, "Enviar fotos a mi Pixel"))
+        senderCard.addView(OledGlassUi.bodyText(
+            this,
+            "Respalda automáticamente las fotos y videos de este teléfono hacia tu dispositivo receptor en calidad original.",
+            OledGlassUi.TEXT_SECONDARY,
+            13.5f,
+        ).apply {
+            setPadding(0, OledGlassUi.dp(this@MainActivity, 6), 0, OledGlassUi.dp(this@MainActivity, 10))
+        })
+        senderCard.addView(
+            if (!isPixel1) {
+                OledGlassUi.prominentButton(this, "Configurar como Emisor", OledGlassUi.ACCENT_CYAN) {
+                    applySelectedRole(AppRole.SENDER)
+                }
+            } else {
+                OledGlassUi.glassButton(this, "Configurar como Emisor", OledGlassUi.ACCENT_CYAN, OledGlassUi.BORDER_CYAN) {
+                    applySelectedRole(AppRole.SENDER)
+                }
+            }
+        )
+        col.addView(senderCard)
+
+        scroller.addView(col)
+        return scroller
+    }
+
+    private fun applySelectedRole(role: AppRole) {
+        val previous = currentRole
+        if (previous == role) return
+
+        clearInputFocus()
+        DeviceRoleStore.setRole(this, role)
+        currentRole = role
+        selectedTab = AppTab.HOME
+        draftRemoteHost = null
+        draftRemotePort = null
+        senderSettingsError = null
+
+        if (role == AppRole.RECEIVER) {
+            runCatching { stopService(Intent(this, SenderService::class.java)) }
+            stopSenderDiscovery()
+            DeviceRoleStore.setReceiverManuallyStopped(this, false)
+            buildCurrentModeUI()
+            ensureReceiverStartup()
+            val snap = receiverStore.getSnapshot()
+            if (snap.pairedDevices.isEmpty() && snap.pairingCode == null) {
+                receiverStore.generatePairingCode()
+                latestReceiverSnapshot = receiverStore.getSnapshot()
+                schedulePairingCountdown()
+                renderActiveScreen()
+            }
+        } else {
+            mainHandler.removeCallbacks(countdownRunnable)
+            runCatching { stopService(Intent(this, ReceiverService::class.java)) }
+            buildCurrentModeUI()
+            startSenderDiscovery()
+            ensureSenderStartup()
+        }
+    }
+
+    private fun confirmRoleSwitch(targetRole: AppRole) {
+        if (currentRole == targetRole) return
+        val label = if (targetRole == AppRole.RECEIVER) "Dispositivo Receptor" else "Dispositivo Emisor"
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Cambiar modo del dispositivo")
+            .setMessage("¿Deseas cambiar este dispositivo a $label? Se detendrá el servicio del modo actual.")
+            .setPositiveButton("Cambiar") { _, _ -> applySelectedRole(targetRole) }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    // MARK: - Active Screen Rendering
+
+    private fun renderActiveScreen() {
+        val role = currentRole ?: return
+        val container = tabContentContainer ?: return
+
+        headerTitleView?.text = when (selectedTab) {
+            AppTab.HOME -> "GaleryBridge"
+            AppTab.ACTIVITY -> "Actividad"
+            AppTab.SETTINGS -> "Configuración"
+        }
+        headerRolePill?.let { pill ->
+            OledGlassUi.updatePill(
+                this,
+                pill,
+                if (role == AppRole.RECEIVER) "Receptor" else "Emisor",
+                if (role == AppRole.RECEIVER) OledGlassUi.ACCENT_GREEN else OledGlassUi.ACCENT_CYAN,
+            )
+        }
+
+        val activityBadgeCount = if (role == AppRole.RECEIVER) {
+            (latestReceiverSnapshot ?: receiverStore.getSnapshot()).receivingCount
+        } else {
+            senderStore.liveStatus.pendingCount
+        }
+
+        for ((tab, view) in tabButtons) {
+            val isSelected = tab == selectedTab
+            val baseLabel = when (tab) {
+                AppTab.HOME -> "Inicio"
+                AppTab.ACTIVITY -> if (activityBadgeCount > 0) "Actividad ($activityBadgeCount)" else "Actividad"
+                AppTab.SETTINGS -> "Configuración"
+            }
+            view.text = baseLabel
+            if (isSelected) {
+                view.setTextColor(OledGlassUi.ACCENT_CYAN)
+                view.background = OledGlassUi.roundedBox(
+                    this,
+                    OledGlassUi.SURFACE_TINT_CYAN,
+                    OledGlassUi.BORDER_CYAN,
+                    radiusDp = 14,
+                )
+            } else {
+                view.setTextColor(OledGlassUi.TEXT_MUTED)
+                view.background = null
+            }
+        }
+
+        // Preserve any active EditText focus? Only rebuild container cleanly when not actively typing in an input.
+        if (selectedTab == AppTab.SETTINGS && currentFocus is EditText) {
+            return
+        }
+        if (selectedTab == AppTab.HOME && role == AppRole.SENDER && currentFocus is EditText) {
+            return
+        }
+
+        container.removeAllViews()
+        when (role) {
+            AppRole.RECEIVER -> {
+                val snap = latestReceiverSnapshot ?: receiverStore.getSnapshot()
+                when (selectedTab) {
+                    AppTab.HOME -> populateReceiverHome(container, snap)
+                    AppTab.ACTIVITY -> populateReceiverActivity(container, snap)
+                    AppTab.SETTINGS -> populateReceiverSettings(container, snap)
+                }
+            }
+            AppRole.SENDER -> {
+                when (selectedTab) {
+                    AppTab.HOME -> populateSenderHome(container)
+                    AppTab.ACTIVITY -> populateSenderActivity(container)
+                    AppTab.SETTINGS -> populateSenderSettings(container)
+                }
+            }
+        }
+    }
+
+    // MARK: - RECEIVER TAB VIEWS (Pixel 1)
+
+    private fun populateReceiverHome(container: LinearLayout, snap: PixelVaultStore.Snapshot) {
+        val running = snap.serverRunning && snap.port != null
+        val heroCard = OledGlassUi.glassCard(
+            this,
+            fillColor = if (running) OledGlassUi.SURFACE_TINT_GREEN else OledGlassUi.SURFACE_CARD,
+            strokeColor = if (running) OledGlassUi.BORDER_GREEN else OledGlassUi.BORDER_SUBTLE,
+        )
+
+        val pillText = if (running) "Activo" else "En pausa"
+        heroCard.addView(OledGlassUi.statusPill(
+            this,
+            pillText,
+            if (running) OledGlassUi.ACCENT_GREEN else OledGlassUi.ACCENT_ORANGE,
+        ))
+
+        heroCard.addView(OledGlassUi.cardTitle(this, snap.instanceAlias).apply {
+            textSize = 22f
+            setPadding(0, OledGlassUi.dp(this@MainActivity, 10), 0, OledGlassUi.dp(this@MainActivity, 4))
+        })
+
+        val routeText = if (running) {
+            if (snap.relayUrl.isNotBlank()) {
+                "Listo para recibir fotos · Wi-Fi y acceso remoto activos"
+            } else {
+                "Listo para recibir fotos en tu red Wi-Fi"
+            }
+        } else {
+            "Activa el receptor para comenzar a recibir fotos y videos."
+        }
+        heroCard.addView(OledGlassUi.bodyText(this, routeText, OledGlassUi.TEXT_SECONDARY, 13.5f).apply {
+            setPadding(0, 0, 0, OledGlassUi.dp(this@MainActivity, 12))
+        })
+
+        // Active Pairing Code + QR Box
+        if (snap.pairingCode != null && snap.pairingSecondsRemaining > 0) {
+            val codeBox = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                background = OledGlassUi.roundedBox(this@MainActivity, OledGlassUi.SURFACE_CARD_ELEVATED, OledGlassUi.BORDER_SUBTLE, 18)
+                setPadding(
+                    OledGlassUi.dp(this@MainActivity, 16),
+                    OledGlassUi.dp(this@MainActivity, 16),
+                    OledGlassUi.dp(this@MainActivity, 16),
+                    OledGlassUi.dp(this@MainActivity, 16),
+                )
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply {
+                    bottomMargin = OledGlassUi.dp(this@MainActivity, 12)
+                }
+            }
+            codeBox.addView(OledGlassUi.bodyText(this, "ESCANEA CON TU TELÉFONO · ${snap.pairingSecondsRemaining}s", OledGlassUi.TEXT_SECONDARY, 11.5f).apply {
+                setTypeface(null, Typeface.BOLD)
+            })
+            val qrUri = buildPairingQrUri(snap)
+            val qrSizePx = OledGlassUi.dp(this, 210)
+            val qrBitmap = qrUri?.let { getOrCreateQrBitmap(it, qrSizePx) }
+            if (qrBitmap != null) {
+                val qrFrame = FrameLayout(this).apply {
+                    background = OledGlassUi.roundedBox(this@MainActivity, Color.WHITE, strokeColor = 0, radiusDp = 14, strokeDp = 0)
+                    val pad = OledGlassUi.dp(this@MainActivity, 10)
+                    setPadding(pad, pad, pad, pad)
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                    ).apply {
+                        topMargin = OledGlassUi.dp(this@MainActivity, 12)
+                        bottomMargin = OledGlassUi.dp(this@MainActivity, 10)
+                    }
+                }
+                qrFrame.addView(ImageView(this).apply {
+                    setImageBitmap(qrBitmap)
+                    layoutParams = FrameLayout.LayoutParams(qrSizePx, qrSizePx)
+                })
+                codeBox.addView(qrFrame)
+            }
+            codeBox.addView(TextView(this).apply {
+                text = snap.pairingCode
+                textSize = 28f
+                letterSpacing = 0.2f
+                typeface = Typeface.MONOSPACE
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(OledGlassUi.TEXT_PRIMARY)
+                gravity = Gravity.CENTER
+                setPadding(0, OledGlassUi.dp(this@MainActivity, 2), 0, 0)
+            })
+            heroCard.addView(codeBox)
+        }
+
+        if (running) {
+            heroCard.addView(OledGlassUi.prominentButton(this, "Vincular nuevo teléfono (QR)", OledGlassUi.ACCENT_CYAN) {
+                receiverStore.generatePairingCode()
+                latestReceiverSnapshot = receiverStore.getSnapshot()
+                schedulePairingCountdown()
+                renderActiveScreen()
+            })
+            heroCard.addView(OledGlassUi.glassButton(this, "Abrir galería", OledGlassUi.TEXT_PRIMARY) {
+                openGooglePhotosApp()
+            })
+            heroCard.addView(OledGlassUi.glassButton(this, "Pausar receptor", OledGlassUi.TEXT_SECONDARY, OledGlassUi.BORDER_SUBTLE) {
+                onToggleReceiverServiceClicked()
+            })
+        } else {
+            heroCard.addView(OledGlassUi.prominentButton(this, "Activar receptor", OledGlassUi.ACCENT_GREEN) {
+                onToggleReceiverServiceClicked()
+            })
+        }
+        container.addView(heroCard)
+
+        // Error Card
+        if (!snap.lastError.isNullOrBlank()) {
+            val errCard = OledGlassUi.glassCard(this, OledGlassUi.SURFACE_TINT_RED, OledGlassUi.BORDER_RED)
+            errCard.addView(OledGlassUi.bodyText(this, snap.lastError, OledGlassUi.ACCENT_RED, 13f))
+            container.addView(errCard)
+        }
+
+        // Metrics Strip
+        val metricsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                bottomMargin = OledGlassUi.dp(this@MainActivity, 14)
+            }
+        }
+        metricsRow.addView(OledGlassUi.metricTile(this, "En Pixel", snap.storedOnPixelCount.toString(), OledGlassUi.ACCENT_CYAN).first)
+        metricsRow.addView(OledGlassUi.metricTile(this, "Total", snap.completedCount.toString(), OledGlassUi.ACCENT_GREEN).first)
+        metricsRow.addView(OledGlassUi.metricTile(this, "Equipos", snap.pairedDevices.size.toString(), OledGlassUi.TEXT_PRIMARY).first)
+        container.addView(metricsRow)
+
+        // Battery Card (only if restricted)
+        addBatteryCardIfNeeded(container, alwaysShow = false)
+    }
+
+    private fun friendlyDisplayFilename(raw: String): String {
+        val trimmed = raw.trim()
+        val dot = trimmed.lastIndexOf('.')
+        val stem = if (dot > 0) trimmed.substring(0, dot) else trimmed
+        val ext = if (dot > 0 && dot < trimmed.length - 1) trimmed.substring(dot + 1).uppercase(Locale.US) else ""
+        val isUuidLike = stem.length >= 32 && stem.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' || it == '-' }
+        if (isUuidLike || trimmed.isEmpty()) {
+            val isVideo = ext in setOf("MOV", "MP4", "M4V", "MKV", "AVI")
+            val kind = if (isVideo) "Video" else "Foto"
+            return if (ext.isEmpty()) kind else "$kind $ext"
+        }
+        return trimmed
+    }
+
+    private fun populateReceiverActivity(container: LinearLayout, snap: PixelVaultStore.Snapshot) {
+        val metricsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                bottomMargin = OledGlassUi.dp(this@MainActivity, 14)
+            }
+        }
+        metricsRow.addView(OledGlassUi.metricTile(this, "En Pixel", snap.storedOnPixelCount.toString(), OledGlassUi.ACCENT_CYAN).first)
+        metricsRow.addView(OledGlassUi.metricTile(this, "Recibiendo", snap.receivingCount.toString(), OledGlassUi.ACCENT_ORANGE).first)
+        metricsRow.addView(OledGlassUi.metricTile(this, "Liberados", snap.purgedCount.toString(), OledGlassUi.TEXT_SECONDARY).first)
+        container.addView(metricsRow)
+
+        if (snap.completedCount > 0) {
+            val storageCard = OledGlassUi.glassCard(this, paddingDp = 14)
+            storageCard.addView(OledGlassUi.bodyText(
+                this,
+                "${snap.completedCount} archivos recibidos · ${formatBytes(snap.totalBytesReceived)}",
+                OledGlassUi.TEXT_SECONDARY,
+                13.5f,
+            ))
+            container.addView(storageCard)
+        }
+
+        container.addView(OledGlassUi.sectionHeader(this, "Recientes"))
+        if (snap.recentTransfers.isEmpty()) {
+            val empty = OledGlassUi.glassCard(this)
+            empty.addView(OledGlassUi.bodyText(this, "Aún no hay archivos recibidos.", OledGlassUi.TEXT_SECONDARY))
+            container.addView(empty)
+        } else {
+            for (t in snap.recentTransfers) {
+                val itemCard = OledGlassUi.glassCard(this, paddingDp = 14)
+                itemCard.addView(TextView(this).apply {
+                    text = friendlyDisplayFilename(t.filename)
+                    textSize = 14.5f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(OledGlassUi.TEXT_PRIMARY)
+                })
+                itemCard.addView(OledGlassUi.bodyText(
+                    this,
+                    formatBytes(t.byteCount),
+                    OledGlassUi.TEXT_SECONDARY,
+                    12.5f,
+                ).apply {
+                    setPadding(0, OledGlassUi.dp(this@MainActivity, 3), 0, OledGlassUi.dp(this@MainActivity, 6))
+                })
+                val pillColor = when (t.state) {
+                    PixelVaultStore.TransferState.RECEIVING -> OledGlassUi.ACCENT_CYAN
+                    PixelVaultStore.TransferState.PURGED_FROM_PIXEL -> OledGlassUi.TEXT_MUTED
+                    else -> OledGlassUi.ACCENT_GREEN
+                }
+                val stateLabel = when (t.state.wireValue) {
+                    "receiving" -> "Recibiendo"
+                    "awaiting_google_photos", "hash_verified", "visible_in_media_store" -> "En Pixel"
+                    "purged_from_pixel" -> "Liberado"
+                    "failed" -> "Error"
+                    else -> t.state.wireValue
+                }
+                itemCard.addView(OledGlassUi.statusPill(this, stateLabel, pillColor))
+                container.addView(itemCard)
+            }
+        }
+    }
+
+    private fun populateReceiverSettings(container: LinearLayout, snap: PixelVaultStore.Snapshot) {
+        if (!snap.lastError.isNullOrBlank()) {
+            val errCard = OledGlassUi.glassCard(this, OledGlassUi.SURFACE_TINT_RED, OledGlassUi.BORDER_RED)
+            errCard.addView(OledGlassUi.bodyText(this, snap.lastError, OledGlassUi.ACCENT_RED, 13f))
+            container.addView(errCard)
+        }
+
+        container.addView(OledGlassUi.sectionHeader(this, "Limpieza automática"))
+        val cleanupCard = OledGlassUi.glassCard(this)
+        val daysText = if (snap.retentionDays == 1) "1 día" else "${snap.retentionDays} días"
+        cleanupCard.addView(OledGlassUi.bodyText(
+            this,
+            "Libera copias locales tras $daysText sin volver a subirlas.",
+            OledGlassUi.TEXT_SECONDARY,
+            13f,
+        ).apply {
+            setPadding(0, 0, 0, OledGlassUi.dp(this@MainActivity, 10))
+        })
+        val presetsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                bottomMargin = OledGlassUi.dp(this@MainActivity, 10)
+            }
+        }
+        val presets = listOf(1, 2, 7, 15, 30)
+        for ((idx, days) in presets.withIndex()) {
+            val selected = snap.retentionDays == days
+            val btn = TextView(this).apply {
+                text = "${days}d"
+                textSize = 13f
+                gravity = Gravity.CENTER
+                setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
+                setTextColor(if (selected) Color.BLACK else OledGlassUi.TEXT_SECONDARY)
+                background = OledGlassUi.roundedBox(
+                    this@MainActivity,
+                    if (selected) OledGlassUi.ACCENT_CYAN else OledGlassUi.SURFACE_CARD_ELEVATED,
+                    if (selected) OledGlassUi.ACCENT_CYAN else OledGlassUi.BORDER_SUBTLE,
+                    12,
+                )
+                val vPad = OledGlassUi.dp(this@MainActivity, 9)
+                setPadding(0, vPad, 0, vPad)
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    if (idx < presets.lastIndex) rightMargin = OledGlassUi.dp(this@MainActivity, 6)
+                }
+                setOnClickListener {
+                    receiverStore.setRetentionDays(days)
+                    renderActiveScreen()
+                }
+            }
+            presetsRow.addView(btn)
+        }
+        cleanupCard.addView(presetsRow)
+        cleanupCard.addView(OledGlassUi.glassButton(this, "Limpiar ahora", OledGlassUi.TEXT_SECONDARY, OledGlassUi.BORDER_SUBTLE) {
+            ioExecutor.execute {
+                val res = receiverStore.runRetentionCleanup(applicationContext)
+                val remaining = if (res.deletedMediaCount == 0) {
+                    receiverStore.countLocalCopies(applicationContext)
+                } else {
+                    0
+                }
+                mainHandler.post {
+                    renderActiveScreen()
+                    when {
+                        res.deletedMediaCount > 0 -> {
+                            android.widget.Toast.makeText(
+                                this@MainActivity,
+                                "Se liberaron ${res.deletedMediaCount} copias locales.",
+                                android.widget.Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                        remaining > 0 -> {
+                            AlertDialog.Builder(this@MainActivity, android.R.style.Theme_Material_Dialog_Alert)
+                                .setTitle("Copias recientes ($remaining)")
+                                .setMessage("Todas las copias tienen menos de $daysText. Si ya aparecen respaldadas en tu galería, puedes liberarlas del teléfono ahora.")
+                                .setPositiveButton("Liberar todas") { _, _ ->
+                                    ioExecutor.execute {
+                                        val forced = receiverStore.runRetentionCleanup(applicationContext, retentionMs = 0L)
+                                        mainHandler.post {
+                                            renderActiveScreen()
+                                            val msg = if (forced.deletedMediaCount > 0) {
+                                                "Se liberaron ${forced.deletedMediaCount} copias locales."
+                                            } else if (forced.failedCount > 0) {
+                                                "No se pudieron borrar ${forced.failedCount} copias (revisa permisos de almacenamiento)."
+                                            } else {
+                                                "No hay copias locales que liberar."
+                                            }
+                                            android.widget.Toast.makeText(
+                                                this@MainActivity,
+                                                msg,
+                                                android.widget.Toast.LENGTH_LONG,
+                                            ).show()
+                                        }
+                                    }
+                                }
+                                .setNegativeButton("Cancelar", null)
+                                .show()
+                        }
+                        else -> {
+                            android.widget.Toast.makeText(
+                                this@MainActivity,
+                                "No hay copias locales que liberar.",
+                                android.widget.Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    }
+                }
+            }
+        })
+        container.addView(cleanupCard)
+
+        container.addView(OledGlassUi.sectionHeader(this, "Dispositivos vinculados"))
+        val devicesCard = OledGlassUi.glassCard(this)
+        if (snap.pairedDevices.isEmpty()) {
+            devicesCard.addView(OledGlassUi.bodyText(this, "Ningún dispositivo vinculado todavía.", OledGlassUi.TEXT_SECONDARY))
+        } else {
+            val listText = snap.pairedDevices.joinToString("\n") { "• ${it.deviceName}" }
+            devicesCard.addView(OledGlassUi.bodyText(this, listText, OledGlassUi.TEXT_PRIMARY, 14f))
+            devicesCard.addView(OledGlassUi.glassButton(this, "Revocar dispositivos", OledGlassUi.ACCENT_RED, OledGlassUi.BORDER_RED) {
+                receiverStore.revokeAllDevices()
+                clearInputFocus()
+                renderActiveScreen()
+            })
+        }
+        container.addView(devicesCard)
+
+        addRoleSelectorSettingsCard(container, AppRole.RECEIVER)
+
+        container.addView(OledGlassUi.sectionHeader(this, "Avanzado y legal"))
+        val advCard = OledGlassUi.glassCard(this)
+        advCard.addView(OledGlassUi.glassButton(
+            this,
+            if (showAdvancedRelayConfig) "Ocultar opciones avanzadas" else "Opciones avanzadas (red, perfil y TLS)",
+            OledGlassUi.TEXT_PRIMARY,
+            OledGlassUi.BORDER_SUBTLE,
+        ) {
+            showAdvancedRelayConfig = !showAdvancedRelayConfig
+            renderActiveScreen()
+        })
+
+        if (showAdvancedRelayConfig) {
+            val (aliasRow, aliasInput) = OledGlassUi.labeledInput(this, "Nombre del perfil", "Ej. Principal")
+            aliasInput.setText(draftAlias ?: snap.instanceAlias)
+            attachDraftWatcher(aliasInput) { draftAlias = it }
+            val (portRow, portInput) = OledGlassUi.labeledInput(this, "Puerto local", "8443", InputType.TYPE_CLASS_NUMBER)
+            portInput.setText(draftPort ?: snap.preferredPort.toString())
+            attachDraftWatcher(portInput) { draftPort = it }
+            advCard.addView(aliasRow)
+            advCard.addView(portRow)
+            advCard.addView(OledGlassUi.prominentButton(this, "Guardar perfil y puerto", OledGlassUi.ACCENT_CYAN) {
+                val newAlias = aliasInput.text.toString()
+                val parsedPort = portInput.text.toString().trim().toIntOrNull()
+                if (parsedPort == null || parsedPort !in 1024..65535) {
+                    clearInputFocus()
+                    receiverStore.setLastError("El puerto debe estar entre 1024 y 65535.")
+                    renderActiveScreen()
+                    return@prominentButton
+                }
+                draftAlias = newAlias
+                draftPort = parsedPort.toString()
+                receiverStore.setLastError(null)
+                receiverStore.updateInstanceConfig(newAlias, parsedPort)
+                if (snap.serverRunning) {
+                    val restartIntent = Intent(this, ReceiverService::class.java).apply {
+                        action = ReceiverService.ACTION_RESTART
+                    }
+                    startForegroundService(restartIntent)
+                }
+                clearInputFocus()
+                renderActiveScreen()
+            })
+
+            val (relayUrlRow, relayUrlInput) = OledGlassUi.labeledInput(
+                this,
+                "Servidor Relay personalizado",
+                "https://relay.tudominio.me",
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI,
+            )
+            relayUrlInput.setText(draftRelayUrl ?: snap.relayUrl)
+            attachDraftWatcher(relayUrlInput) { draftRelayUrl = it }
+            val (relayTokenRow, relayTokenInput) = OledGlassUi.labeledInput(
+                this,
+                "Token del Relay (opcional)",
+                "Opcional",
+            )
+            relayTokenInput.setText(draftRelayToken ?: snap.relayToken)
+            attachDraftWatcher(relayTokenInput) { draftRelayToken = it }
+            advCard.addView(relayUrlRow)
+            advCard.addView(relayTokenRow)
+            advCard.addView(OledGlassUi.prominentButton(this, "Guardar servidor Relay", OledGlassUi.ACCENT_CYAN) {
+                val cleanUrl = relayUrlInput.text.toString().trim().trimEnd('/')
+                val cleanToken = relayTokenInput.text.toString().trim()
+                if (cleanUrl.isNotEmpty() && !cleanUrl.startsWith("https://", ignoreCase = true) && !cleanUrl.startsWith("http://", ignoreCase = true)) {
+                    clearInputFocus()
+                    receiverStore.setLastError("La URL del Relay debe iniciar con https://")
+                    renderActiveScreen()
+                    return@prominentButton
+                }
+                draftRelayUrl = cleanUrl
+                draftRelayToken = cleanToken
+                receiverStore.setLastError(null)
+                receiverStore.updateRelayConfig(cleanUrl, cleanToken)
+                if (snap.serverRunning) {
+                    val restartIntent = Intent(this, ReceiverService::class.java).apply {
+                        action = ReceiverService.ACTION_RESTART
+                    }
+                    startForegroundService(restartIntent)
+                }
+                clearInputFocus()
+                showAdvancedRelayConfig = false
+                renderActiveScreen()
+            })
+
+            advCard.addView(OledGlassUi.bodyText(
+                this,
+                "Huella TLS SHA-256:\n${snap.tlsFingerprintColon ?: "Inicia el receptor para verla."}",
+                OledGlassUi.TEXT_MUTED,
+                11f,
+            ).apply {
+                typeface = Typeface.MONOSPACE
+                setPadding(0, OledGlassUi.dp(this@MainActivity, 10), 0, 4)
+            })
+        }
+
+        advCard.addView(OledGlassUi.glassButton(this, "Privacidad y licencias Open Source", OledGlassUi.TEXT_SECONDARY, OledGlassUi.BORDER_SUBTLE) {
+            AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Privacidad y licencias")
+                .setMessage(
+                    "GaleryBridge es una herramienta independiente de respaldo privado con cifrado de extremo a extremo (AES-256-GCM). No recopila tus fotos ni está afiliada a Google LLC ni Apple Inc.\n\n" +
+                        "Licencias Open Source:\n" +
+                        "• OkHttp (Apache 2.0)\n" +
+                        "• ZXing Core (Apache 2.0)\n" +
+                        "• gorilla/websocket (BSD-2-Clause)\n" +
+                        "• Caddy (Apache 2.0)"
+                )
+                .setPositiveButton("Cerrar", null)
+                .show()
+        })
+        container.addView(advCard)
+
+        addBatteryCardIfNeeded(container, alwaysShow = false)
+    }
+
+    // MARK: - SENDER TAB VIEWS (Otro Android)
+
+    private fun populateSenderHome(container: LinearLayout) {
+        val creds = senderStore.loadCredentials()
+        val status = senderStore.liveStatus
+
+        if (creds != null) {
+            val heroCard = OledGlassUi.glassCard(
+                this,
+                fillColor = if (status.isSyncing) OledGlassUi.SURFACE_TINT_CYAN else OledGlassUi.SURFACE_TINT_GREEN,
+                strokeColor = if (status.isSyncing) OledGlassUi.BORDER_CYAN else OledGlassUi.BORDER_GREEN,
+            )
+            heroCard.addView(OledGlassUi.statusPill(
+                this,
+                if (status.isSyncing) "Sincronizando..." else (status.activeRoute ?: "Vinculado"),
+                if (status.isSyncing) OledGlassUi.ACCENT_CYAN else OledGlassUi.ACCENT_GREEN,
+            ))
+            heroCard.addView(OledGlassUi.cardTitle(this, creds.pixelAlias ?: "Receptor").apply {
+                textSize = 22f
+                setPadding(0, OledGlassUi.dp(this@MainActivity, 10), 0, OledGlassUi.dp(this@MainActivity, 4))
+            })
+            val subtitle = buildString {
+                append(status.statusText)
+                if (!status.currentFile.isNullOrBlank()) {
+                    append("\nArchivo actual: ${status.currentFile}")
+                }
+                if (!creds.folderName.isNullOrBlank()) {
+                    append("\nCarpeta destino: Pictures/GaleryBridge/${creds.folderName}")
+                }
+            }
+            heroCard.addView(OledGlassUi.bodyText(this, subtitle, OledGlassUi.TEXT_SECONDARY, 13.5f).apply {
+                setPadding(0, 0, 0, OledGlassUi.dp(this@MainActivity, 8))
+            })
+            heroCard.addView(OledGlassUi.prominentButton(this, "Sincronizar ahora", OledGlassUi.ACCENT_CYAN) {
+                if (!hasSenderMediaPermission()) {
+                    requestSenderPermissions()
+                } else {
+                    SenderService.start(this, SenderService.ACTION_SYNC_NOW)
+                }
+            })
+            container.addView(heroCard)
+
+            val metricsRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply {
+                    bottomMargin = OledGlassUi.dp(this@MainActivity, 14)
+                }
+            }
+            metricsRow.addView(OledGlassUi.metricTile(this, "Pendientes", status.pendingCount.toString(), OledGlassUi.ACCENT_ORANGE).first)
+            metricsRow.addView(OledGlassUi.metricTile(this, "Enviados", status.completedCount.toString(), OledGlassUi.ACCENT_GREEN).first)
+            metricsRow.addView(OledGlassUi.metricTile(this, "Ruta", status.activeRoute ?: "Auto", OledGlassUi.ACCENT_CYAN).first)
+            container.addView(metricsRow)
+
+            if (!hasSenderMediaPermission()) {
+                val permCard = OledGlassUi.glassCard(this, OledGlassUi.SURFACE_TINT_ORANGE, OledGlassUi.BORDER_ORANGE)
+                permCard.addView(OledGlassUi.cardTitle(this, "Permiso de galería requerido"))
+                permCard.addView(OledGlassUi.bodyText(this, "Concede acceso a fotos y videos para respaldar automáticamente hacia tu dispositivo receptor.", OledGlassUi.TEXT_SECONDARY))
+                permCard.addView(OledGlassUi.prominentButton(this, "Conceder permiso de fotos", OledGlassUi.ACCENT_ORANGE) {
+                    requestSenderPermissions()
+                })
+                container.addView(permCard)
+            }
+        } else {
+            populateSenderPairingCard(container)
+        }
+
+        val activeError = pairingError ?: status.lastError
+        if (!activeError.isNullOrBlank()) {
+            val errCard = OledGlassUi.glassCard(this, OledGlassUi.SURFACE_TINT_RED, OledGlassUi.BORDER_RED)
+            errCard.addView(OledGlassUi.bodyText(this, activeError, OledGlassUi.ACCENT_RED, 13f))
+            container.addView(errCard)
+        }
+
+        addBatteryCardIfNeeded(container, alwaysShow = false)
+    }
+
+    private fun populateSenderPairingCard(container: LinearLayout) {
+        val card = OledGlassUi.glassCard(this, OledGlassUi.SURFACE_TINT_CYAN, OledGlassUi.BORDER_CYAN)
+        card.addView(OledGlassUi.statusPill(this, "Primer paso", OledGlassUi.ACCENT_CYAN))
+        card.addView(OledGlassUi.cardTitle(this, "Conectar con tu dispositivo receptor").apply {
+            textSize = 20f
+            setPadding(0, OledGlassUi.dp(this@MainActivity, 8), 0, OledGlassUi.dp(this@MainActivity, 4))
+        })
+        card.addView(OledGlassUi.bodyText(
+            this,
+            "Escanea el código QR de tu dispositivo receptor con la cámara de este teléfono, o selecciónalo abajo en tu Wi-Fi.",
+            OledGlassUi.TEXT_SECONDARY,
+            13f,
+        ))
+
+        if (discoveredPixels.isNotEmpty()) {
+            card.addView(OledGlassUi.sectionHeader(this, "En tu Wi-Fi"))
+            for (ep in discoveredPixels) {
+                val label = ep.alias ?: ep.serviceName
+                card.addView(OledGlassUi.glassButton(this, label, OledGlassUi.ACCENT_GREEN, OledGlassUi.BORDER_GREEN) {
+                    draftSenderHost = ep.host
+                    draftSenderPort = ep.port.toString()
+                    clearInputFocus()
+                    renderActiveScreen()
+                })
+            }
+        } else {
+            card.addView(OledGlassUi.bodyText(
+                this,
+                "Buscando tu dispositivo receptor en el mismo Wi-Fi...",
+                OledGlassUi.TEXT_MUTED,
+                12.5f,
+            ).apply {
+                setPadding(0, OledGlassUi.dp(this@MainActivity, 8), 0, 0)
+            })
+        }
+
+        val (hostRow, hostInput) = OledGlassUi.labeledInput(this, "Dirección IP del receptor", "Ej. 192.168.1.68")
+        hostInput.setText(draftSenderHost)
+        attachDraftWatcher(hostInput) { draftSenderHost = it }
+        val (portRow, portInput) = OledGlassUi.labeledInput(this, "Puerto", "8443", InputType.TYPE_CLASS_NUMBER)
+        portInput.setText(draftSenderPort)
+        attachDraftWatcher(portInput) { draftSenderPort = it }
+        val (codeRow, codeInput) = OledGlassUi.labeledInput(this, "Código de 6 dígitos", "000000", InputType.TYPE_CLASS_NUMBER)
+        codeInput.setText(draftSenderCode)
+        attachDraftWatcher(codeInput) { draftSenderCode = it }
+        val (nameRow, nameInput) = OledGlassUi.labeledInput(this, "Nombre de este dispositivo", "Ej. Galaxy")
+        nameInput.setText(draftSenderName)
+        attachDraftWatcher(nameInput) { draftSenderName = it }
+
+        card.addView(hostRow)
+        card.addView(portRow)
+        card.addView(codeRow)
+        card.addView(nameRow)
+
+        val pairBtn = OledGlassUi.prominentButton(
+            this,
+            if (isPairingInFlight) "Vinculando..." else "Vincular con Pixel",
+            OledGlassUi.ACCENT_CYAN,
+        ) {
+            if (isPairingInFlight) return@prominentButton
+            draftSenderHost = hostInput.text.toString().trim()
+            draftSenderPort = portInput.text.toString().trim()
+            draftSenderCode = codeInput.text.toString().trim()
+            draftSenderName = nameInput.text.toString().trim().ifBlank { Build.MODEL ?: "Android" }
+            clearInputFocus()
+            performSenderPairing()
+        }
+        pairBtn.isEnabled = !isPairingInFlight
+        card.addView(pairBtn)
+        container.addView(card)
+    }
+
+    private fun populateSenderActivity(container: LinearLayout) {
+        val status = senderStore.liveStatus
+        val metricsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                bottomMargin = OledGlassUi.dp(this@MainActivity, 14)
+            }
+        }
+        metricsRow.addView(OledGlassUi.metricTile(this, "Pendientes", status.pendingCount.toString(), OledGlassUi.ACCENT_ORANGE).first)
+        metricsRow.addView(OledGlassUi.metricTile(this, "Enviados", status.completedCount.toString(), OledGlassUi.ACCENT_GREEN).first)
+        container.addView(metricsRow)
+
+        if (!status.currentFile.isNullOrBlank()) {
+            val activeCard = OledGlassUi.glassCard(this, OledGlassUi.SURFACE_TINT_CYAN, OledGlassUi.BORDER_CYAN)
+            activeCard.addView(OledGlassUi.statusPill(this, "Enviando ahora", OledGlassUi.ACCENT_CYAN))
+            activeCard.addView(OledGlassUi.cardTitle(this, status.currentFile).apply {
+                setPadding(0, OledGlassUi.dp(this@MainActivity, 8), 0, 0)
+            })
+            container.addView(activeCard)
+        }
+
+        container.addView(OledGlassUi.sectionHeader(this, "Enviados recientemente"))
+        if (status.recentUploads.isEmpty()) {
+            val empty = OledGlassUi.glassCard(this)
+            empty.addView(OledGlassUi.bodyText(this, "Sin envíos recientes registrados todavía.", OledGlassUi.TEXT_SECONDARY))
+            container.addView(empty)
+        } else {
+            for (u in status.recentUploads) {
+                val itemCard = OledGlassUi.glassCard(this, paddingDp = 14)
+                itemCard.addView(TextView(this).apply {
+                    text = friendlyDisplayFilename(u.filename)
+                    textSize = 14.5f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(OledGlassUi.TEXT_PRIMARY)
+                })
+                itemCard.addView(OledGlassUi.bodyText(this, formatBytes(u.byteCount), OledGlassUi.TEXT_SECONDARY, 12.5f).apply {
+                    setPadding(0, OledGlassUi.dp(this@MainActivity, 3), 0, OledGlassUi.dp(this@MainActivity, 6))
+                })
+                itemCard.addView(OledGlassUi.statusPill(this, "Respaldado", OledGlassUi.ACCENT_GREEN))
+                container.addView(itemCard)
+            }
+        }
+
+        if (status.completedCount > 0) {
+            container.addView(OledGlassUi.glassButton(this, "Reiniciar historial local de envíos", OledGlassUi.ACCENT_ORANGE, OledGlassUi.BORDER_ORANGE) {
+                senderStore.resetCompletedHistory()
+                renderActiveScreen()
+            })
+        }
+    }
+
+    private fun populateSenderSettings(container: LinearLayout) {
+        addRoleSelectorSettingsCard(container, AppRole.SENDER)
+
+        container.addView(OledGlassUi.sectionHeader(this, "Respaldo automático"))
+        val prefsCard = OledGlassUi.glassCard(this)
+        prefsCard.addView(OledGlassUi.toggleRow(
+            this,
+            "Respaldo continuo",
+            "Envía fotos nuevas automáticamente al detectarlas.",
+            senderStore.autoSyncEnabled,
+        ) { enabled ->
+            senderStore.autoSyncEnabled = enabled
+            if (enabled) {
+                if (senderStore.loadCredentials() != null) {
+                    SenderService.start(this)
+                }
+            } else {
+                runCatching { stopService(Intent(this, SenderService::class.java)) }
+            }
+        }.first)
+        prefsCard.addView(OledGlassUi.hairlineDivider(this))
+        prefsCard.addView(OledGlassUi.toggleRow(
+            this,
+            "Incluir videos",
+            "También respalda videos de la galería al receptor.",
+            senderStore.includeVideos,
+        ) { enabled ->
+            senderStore.includeVideos = enabled
+            if (enabled && senderStore.autoSyncEnabled && senderStore.loadCredentials() != null) {
+                SenderService.syncNow(this)
+            }
+        }.first)
+        prefsCard.addView(OledGlassUi.hairlineDivider(this))
+        prefsCard.addView(OledGlassUi.toggleRow(
+            this,
+            "Usar datos móviles (4G/5G)",
+            "Continúa el respaldo fuera de casa cuando no haya Wi-Fi.",
+            senderStore.allowCellularSync,
+        ) { enabled ->
+            senderStore.allowCellularSync = enabled
+            if (enabled && senderStore.autoSyncEnabled && senderStore.loadCredentials() != null) {
+                SenderService.start(this)
+            }
+        }.first)
+        container.addView(prefsCard)
+
+        val creds = senderStore.loadCredentials()
+        if (creds != null) {
+            container.addView(OledGlassUi.sectionHeader(this, "Receptor vinculado y red"))
+            val netCard = OledGlassUi.glassCard(this)
+            netCard.addView(OledGlassUi.bodyText(
+                this,
+                "Pixel: ${creds.pixelAlias ?: creds.pixelId}\n" +
+                    "Wi-Fi LAN: ${creds.lanHost ?: "Auto"}:${creds.lanPort ?: 8443}\n" +
+                    "Carpeta destino: Pictures/GaleryBridge/${creds.folderName ?: creds.deviceName}",
+                OledGlassUi.TEXT_SECONDARY,
+                13f,
+            ))
+            val (rHostRow, rHostInput) = OledGlassUi.labeledInput(this, "IP remota / Tailscale", "Ej. 100.x.x.x")
+            rHostInput.setText(draftRemoteHost ?: creds.remoteHost)
+            attachDraftWatcher(rHostInput) { draftRemoteHost = it }
+            val (rPortRow, rPortInput) = OledGlassUi.labeledInput(this, "Puerto remoto", "8443", InputType.TYPE_CLASS_NUMBER)
+            rPortInput.setText(draftRemotePort ?: creds.remotePort.toString())
+            attachDraftWatcher(rPortInput) { draftRemotePort = it }
+            netCard.addView(rHostRow)
+            netCard.addView(rPortRow)
+            netCard.addView(OledGlassUi.prominentButton(this, "Guardar ruta remota", OledGlassUi.ACCENT_CYAN) {
+                val rh = rHostInput.text.toString().trim()
+                val rp = rPortInput.text.toString().trim().toIntOrNull()
+                if (rp == null || rp !in 1..65535) {
+                    senderSettingsError = "El puerto remoto debe estar entre 1 y 65535."
+                    clearInputFocus()
+                    renderActiveScreen()
+                    return@prominentButton
+                }
+                senderSettingsError = null
+                draftRemoteHost = null
+                draftRemotePort = null
+                val saved = runCatching {
+                    senderStore.saveCredentials(creds.copy(remoteHost = rh, remotePort = rp))
+                }
+                if (saved.isFailure) {
+                    senderSettingsError = saved.exceptionOrNull()?.message ?: "Error al guardar credenciales cifradas."
+                }
+                clearInputFocus()
+                renderActiveScreen()
+            })
+            netCard.addView(OledGlassUi.glassButton(this, "Desvincular este Android", OledGlassUi.ACCENT_RED, OledGlassUi.BORDER_RED) {
+                SenderService.stop(this)
+                senderStore.clearPairing()
+                draftRemoteHost = null
+                draftRemotePort = null
+                senderSettingsError = null
+                clearInputFocus()
+                renderActiveScreen()
+            })
+            container.addView(netCard)
+
+            if (!senderSettingsError.isNullOrBlank()) {
+                val errCard = OledGlassUi.glassCard(this, OledGlassUi.SURFACE_TINT_RED, OledGlassUi.BORDER_RED)
+                errCard.addView(OledGlassUi.bodyText(this, senderSettingsError!!, OledGlassUi.ACCENT_RED, 13f))
+                container.addView(errCard)
+            }
+        }
+
+        container.addView(OledGlassUi.sectionHeader(this, "Energía"))
+        addBatteryCardIfNeeded(container, alwaysShow = true)
+    }
+
+    // MARK: - Shared Role Selector & Battery Cards
+
+    private fun addRoleSelectorSettingsCard(container: LinearLayout, activeRole: AppRole) {
+        container.addView(OledGlassUi.sectionHeader(this, "Modo"))
+        val card = OledGlassUi.glassCard(this)
+        val isReceiver = activeRole == AppRole.RECEIVER
+        card.addView(OledGlassUi.statusPill(
+            this,
+            if (isReceiver) "Receptor activo" else "Emisor activo",
+            if (isReceiver) OledGlassUi.ACCENT_GREEN else OledGlassUi.ACCENT_CYAN,
+        ))
+        card.addView(OledGlassUi.glassButton(
+            this,
+            if (isReceiver) "Cambiar a Emisor" else "Cambiar a Receptor",
+            textColor = OledGlassUi.TEXT_PRIMARY,
+            strokeColor = OledGlassUi.BORDER_SUBTLE,
+            fillColor = OledGlassUi.SURFACE_CARD_ELEVATED,
+        ) {
+            confirmRoleSwitch(if (isReceiver) AppRole.SENDER else AppRole.RECEIVER)
+        })
+        container.addView(card)
+    }
+
+    private fun addBatteryCardIfNeeded(container: LinearLayout, alwaysShow: Boolean) {
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val ignoring = pm?.isIgnoringBatteryOptimizations(packageName) ?: false
+        if (ignoring && !alwaysShow) return
+
+        val card = OledGlassUi.glassCard(
+            this,
+            fillColor = if (ignoring) OledGlassUi.SURFACE_TINT_GREEN else OledGlassUi.SURFACE_TINT_ORANGE,
+            strokeColor = if (ignoring) OledGlassUi.BORDER_GREEN else OledGlassUi.BORDER_ORANGE,
+        )
+        card.addView(OledGlassUi.statusPill(
+            this,
+            if (ignoring) "Batería 24/7 óptima" else "Ahorro de batería activo",
+            if (ignoring) OledGlassUi.ACCENT_GREEN else OledGlassUi.ACCENT_ORANGE,
+        ))
+        card.addView(OledGlassUi.bodyText(
+            this,
+            if (ignoring) {
+                "GaleryBridge opera en segundo plano sin restricciones."
+            } else {
+                "Desactiva el ahorro de batería para recibir archivos con la pantalla apagada."
+            },
+            OledGlassUi.TEXT_SECONDARY,
+            13f,
+        ).apply {
+            setPadding(0, OledGlassUi.dp(this@MainActivity, 8), 0, 0)
+        })
+        if (!ignoring) {
+            card.addView(OledGlassUi.prominentButton(this, "Permitir ejecución 24/7", OledGlassUi.ACCENT_ORANGE) {
+                requestIgnoreBatteryOptimizations()
+            })
+        }
+        container.addView(card)
+    }
+
+    // MARK: - Actions & Services
+
+    private fun ensureReceiverStartup() {
+        if (!hasReceiverStoragePermission()) {
+            requestPermissions(
+                arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE),
+                REQ_RECEIVER_PERMISSIONS,
+            )
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(
+                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                REQ_RECEIVER_PERMISSIONS,
+            )
+        }
+        val snap = receiverStore.getSnapshot()
+        if (!snap.serverRunning && !DeviceRoleStore.isReceiverManuallyStopped(this)) {
+            startReceiverService()
+        }
+        for (device in snap.pairedDevices) {
+            MediaVaultWriter.ensureDeviceFolderSeedImageAsync(this, device.folderName)
+        }
+        autoGeneratePairingCodeIfUnpaired()
+    }
+
+    private fun ensureSenderStartup() {
+        if (!hasSenderMediaPermission()) {
+            requestSenderPermissions()
+        }
+        if (senderStore.loadCredentials() != null && senderStore.autoSyncEnabled) {
+            SenderService.start(this)
+        }
+    }
+
+    private fun autoGeneratePairingCodeIfUnpaired() {
+        val snap = receiverStore.getSnapshot()
+        if (snap.pairedDevices.isEmpty() && snap.pairingCode == null) {
+            receiverStore.generatePairingCode()
+            latestReceiverSnapshot = receiverStore.getSnapshot()
+            schedulePairingCountdown()
+        }
+    }
+
+    private fun onToggleReceiverServiceClicked() {
+        val running = (latestReceiverSnapshot ?: receiverStore.getSnapshot()).serverRunning
+        if (running) {
+            DeviceRoleStore.setReceiverManuallyStopped(this, true)
+            val stopIntent = Intent(this, ReceiverService::class.java).apply {
+                action = ReceiverService.ACTION_STOP
+            }
+            startService(stopIntent)
+            return
+        }
+        DeviceRoleStore.setReceiverManuallyStopped(this, false)
+        if (!hasReceiverStoragePermission()) {
+            requestPermissions(
+                arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE),
+                REQ_RECEIVER_PERMISSIONS,
+            )
+            return
+        }
+        startReceiverService()
+    }
+
+    private fun startReceiverService() {
+        val intent = Intent(this, ReceiverService::class.java).apply {
+            action = ReceiverService.ACTION_START
+        }
+        startForegroundService(intent)
+    }
+
+    private fun startSenderDiscovery() {
+        stopSenderDiscovery()
+        nsdDiscovery = NsdPixelDiscovery(this) { list ->
+            mainHandler.post {
+                discoveredPixels = list
+                if (currentRole == AppRole.SENDER && selectedTab == AppTab.HOME && senderStore.loadCredentials() == null) {
+                    renderActiveScreen()
+                }
+            }
+        }.also { it.start() }
+    }
+
+    private fun stopSenderDiscovery() {
+        nsdDiscovery?.stop()
+        nsdDiscovery = null
+    }
+
+    private fun performSenderPairing() {
+        val host = draftSenderHost
+        val port = draftSenderPort.toIntOrNull() ?: 8443
+        val code = draftSenderCode
+        val deviceName = draftSenderName
+
+        if (host.isBlank() || code.length < 6) {
+            pairingError = "Ingresa la IP del receptor y el código de 6 dígitos."
+            renderActiveScreen()
+            return
+        }
+
+        isPairingInFlight = true
+        pairingError = null
+        renderActiveScreen()
+
+        ioExecutor.execute {
+            try {
+                val probe = PixelTlsClient.probeHealthAndFingerprint(host, port, 6000)
+                val pair = PixelTlsClient.pair(host, port, probe.fingerprintHex, code, deviceName)
+                val pairedOverTailscale = PixelTlsClient.isTailscaleHost(host)
+                val serverPort = pair.port ?: probe.health.port ?: port
+                val lanHost = if (!pairedOverTailscale) host else (pair.lanIp ?: probe.health.lanIp)
+                val lanPort = if (!pairedOverTailscale) port else (if (lanHost != null) serverPort else null)
+                val remoteHost = if (pairedOverTailscale) host else (pair.tailscaleIp ?: probe.health.tailscaleIp ?: "")
+                val remotePort = if (pairedOverTailscale) port else serverPort
+
+                val creds = PairingCredentials(
+                    deviceId = pair.deviceId,
+                    accessToken = pair.accessToken,
+                    pixelId = pair.pixelId,
+                    tlsFingerprintHex = probe.fingerprintHex,
+                    lanHost = lanHost,
+                    lanPort = lanPort,
+                    remoteHost = remoteHost,
+                    remotePort = remotePort,
+                    pixelAlias = probe.health.alias,
+                    folderName = pair.folderName,
+                    deviceName = deviceName,
+                    relayBaseUrl = pair.relayUrl ?: draftSenderRelayUrl?.ifBlank { null },
+                    e2eeKeyHex = pair.e2eeKey,
+                )
+                senderStore.saveCredentials(creds)
+                mainHandler.post {
+                    if (isFinishing || isDestroyed) return@post
+                    isPairingInFlight = false
+                    pairingError = null
+                    draftSenderCode = ""
+                    if (hasSenderMediaPermission()) {
+                        SenderService.start(this, SenderService.ACTION_SYNC_NOW)
+                    } else {
+                        requestSenderPermissions()
+                    }
+                    renderActiveScreen()
+                }
+            } catch (e: Exception) {
+                mainHandler.post {
+                    if (isFinishing || isDestroyed) return@post
+                    isPairingInFlight = false
+                    pairingError = e.message ?: "No se pudo emparejar con el receptor."
+                    renderActiveScreen()
+                }
+            }
+        }
+    }
+
+    private fun hasReceiverStoragePermission(): Boolean {
+        if (Build.VERSION.SDK_INT > Build.VERSION_CODES.Q) return true
+        return checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
+            PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun hasSenderMediaPermission(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED ||
+                checkSelfPermission(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED
+        } else {
+            checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+        }
+    }
+
+    private fun requestSenderPermissions() {
+        val perms = mutableListOf<String>()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            perms.add(Manifest.permission.READ_MEDIA_IMAGES)
+            perms.add(Manifest.permission.READ_MEDIA_VIDEO)
+            perms.add(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            perms.add(Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+        requestPermissions(perms.toTypedArray(), REQ_SENDER_PERMISSIONS)
+    }
+
+    private fun requestIgnoreBatteryOptimizations() {
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+        if (pm?.isIgnoringBatteryOptimizations(packageName) == true) {
+            renderActiveScreen()
+            return
+        }
+        val settingsIntent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+        val appDetailsIntent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.parse("package:$packageName")
+        }
+        runCatching { startActivity(settingsIntent) }
+            .onFailure { runCatching { startActivity(appDetailsIntent) } }
+    }
+
+    private fun openGooglePhotosApp() {
+        val galleryIntent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "image/*")
+        }
+        runCatching { startActivity(galleryIntent) }.onFailure {
+            receiverStore.setLastError("No se encontró una aplicación de galería en este perfil.")
+            renderActiveScreen()
+        }
+    }
+
+    private fun collectLocalIpv4Addresses(): List<String> {
+        val prioritized = mutableListOf<Pair<Int, String>>()
+        runCatching {
+            val interfaces = NetworkInterface.getNetworkInterfaces() ?: return@runCatching
+            while (interfaces.hasMoreElements()) {
+                val nif = interfaces.nextElement()
+                if (!nif.isUp || nif.isLoopback) continue
+                val ifName = nif.name.lowercase(Locale.US)
+                val addrs = nif.inetAddresses
+                while (addrs.hasMoreElements()) {
+                    val addr = addrs.nextElement()
+                    if (addr is Inet4Address && !addr.isLoopbackAddress) {
+                        val ip = addr.hostAddress ?: continue
+                        val isTs = isTailscaleIpv4(ifName, ip)
+                        val priority = when {
+                            ifName.startsWith("wlan") || ifName.startsWith("eth") -> 0
+                            isTs -> 1
+                            ifName.startsWith("rmnet") || ifName.startsWith("ccmni") || ifName.startsWith("clat") -> 3
+                            else -> 2
+                        }
+                        val label = when {
+                            isTs -> "Tailscale: $ip"
+                            ifName.startsWith("wlan") || ifName.startsWith("eth") -> "Wi-Fi (${nif.name}): $ip"
+                            ifName.startsWith("rmnet") || ifName.startsWith("ccmni") || ifName.startsWith("clat") ->
+                                "Red móvil (${nif.name}): $ip"
+                            else -> "Red (${nif.name}): $ip"
+                        }
+                        prioritized.add(priority to label)
+                    }
+                }
+            }
+        }
+        return prioritized.sortedBy { it.first }.map { it.second }
+    }
+
+    private fun isTailscaleIpv4(interfaceName: String, ip: String): Boolean {
+        if (interfaceName.startsWith("tun", ignoreCase = true) ||
+            interfaceName.contains("tailscale", ignoreCase = true)
+        ) {
+            return true
+        }
+        val parts = ip.split('.')
+        if (parts.size != 4) return false
+        val first = parts[0].toIntOrNull() ?: return false
+        val second = parts[1].toIntOrNull() ?: return false
+        return first == 100 && second in 64..127
+    }
+
+    private fun attachDraftWatcher(editText: EditText, onChange: (String) -> Unit) {
+        editText.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable?) {
+                onChange(s?.toString().orEmpty())
+            }
+        })
+    }
+
+    private fun buildPairingQrUri(snap: PixelVaultStore.Snapshot): String? {
+        val code = snap.pairingCode ?: return null
+        val port = snap.port ?: snap.preferredPort
+        var lanIp: String? = null
+        var tailscaleIp: String? = null
+        runCatching {
+            val interfaces = NetworkInterface.getNetworkInterfaces()
+            while (interfaces != null && interfaces.hasMoreElements()) {
+                val nif = interfaces.nextElement()
+                if (!nif.isUp || nif.isLoopback) continue
+                val addrs = nif.inetAddresses
+                while (addrs.hasMoreElements()) {
+                    val addr = addrs.nextElement()
+                    if (addr is Inet4Address && !addr.isLoopbackAddress) {
+                        val ip = addr.hostAddress ?: continue
+                        if (isTailscaleIpv4(nif.name, ip)) {
+                            if (tailscaleIp == null) tailscaleIp = ip
+                        } else if (nif.name.startsWith("wlan", ignoreCase = true) || nif.name.startsWith("eth", ignoreCase = true)) {
+                            if (lanIp == null) lanIp = ip
+                        } else if (lanIp == null) {
+                            lanIp = ip
+                        }
+                    }
+                }
+            }
+        }
+        val primaryHost = lanIp ?: tailscaleIp ?: return null
+        val builder = Uri.Builder()
+            .scheme("galerybridge")
+            .authority("pair")
+            .appendQueryParameter("host", primaryHost)
+            .appendQueryParameter("port", port.toString())
+            .appendQueryParameter("code", code)
+        if (!tailscaleIp.isNullOrBlank()) {
+            builder.appendQueryParameter("remote", tailscaleIp)
+        }
+        val fpHex = snap.tlsFingerprintColon?.replace(":", "")?.lowercase(Locale.US)
+        if (!fpHex.isNullOrBlank()) {
+            builder.appendQueryParameter("fp", fpHex)
+        }
+        if (snap.instanceAlias.isNotBlank()) {
+            builder.appendQueryParameter("alias", snap.instanceAlias)
+        }
+        if (snap.relayUrl.isNotBlank()) {
+            builder.appendQueryParameter("relay", snap.relayUrl)
+        }
+        return builder.build().toString()
+    }
+
+    private fun getOrCreateQrBitmap(content: String, sizePx: Int): Bitmap? {
+        if (cachedQrPayload == content && cachedQrBitmap != null) {
+            return cachedQrBitmap
+        }
+        return runCatching {
+            val hints = mapOf(EncodeHintType.MARGIN to 0)
+            val matrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, sizePx, sizePx, hints)
+            val pixels = IntArray(sizePx * sizePx)
+            for (y in 0 until sizePx) {
+                val offset = y * sizePx
+                for (x in 0 until sizePx) {
+                    pixels[offset + x] = if (matrix.get(x, y)) Color.BLACK else Color.WHITE
+                }
+            }
+            Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888).apply {
+                setPixels(pixels, 0, sizePx, 0, 0, sizePx, sizePx)
+            }.also {
+                cachedQrPayload = content
+                cachedQrBitmap = it
+            }
+        }.getOrNull()
+    }
+
+    private fun formatBytes(bytes: Long): String {
+        if (bytes < 1024L) return "$bytes B"
+        val kb = bytes / 1024.0
+        if (kb < 1024.0) return String.format(Locale.US, "%.1f KB", kb)
+        val mb = kb / 1024.0
+        if (mb < 1024.0) return String.format(Locale.US, "%.1f MB", mb)
+        val gb = mb / 1024.0
+        return String.format(Locale.US, "%.2f GB", gb)
+    }
+}
