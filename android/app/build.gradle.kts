@@ -86,6 +86,7 @@ kotlin {
 dependencies {
     implementation("com.google.zxing:core:3.5.3")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.google.android.gms:play-services-ads:23.6.0")
 }
 
 tasks.configureEach {

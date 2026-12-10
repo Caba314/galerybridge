@@ -22,6 +22,10 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>GADApplicationIdentifier</key>
+	<string>ca-app-pub-7554499920099394~9529459825</string>
+	<key>NSUserTrackingUsageDescription</key>
+	<string>Se utiliza únicamente en el plan gratuito para mostrar anuncios relevantes al abrir la app y mantener GaleryBridge gratis. Los usuarios Pro no ven anuncios.</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSAppTransportSecurity</key>
