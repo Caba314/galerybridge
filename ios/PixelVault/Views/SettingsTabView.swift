@@ -225,12 +225,17 @@ private struct ConnectionSettingsView: View {
                 }
 
                 LabeledContent(L10n.t("Acceso remoto (4G/5G)", "Remote access (4G/5G)")) {
-                    if let relay = engine.credentials?.relayBaseUrl, !relay.isEmpty {
-                        Text(L10n.t("Relay E2EE activo", "E2EE Relay active"))
-                            .foregroundStyle(.green)
-                    } else if let host = engine.credentials?.remoteHost, !host.isEmpty {
+                    let hasRelay = !(engine.credentials?.relayBaseUrl?.isEmpty ?? true)
+                    let hasTailscale = !(engine.credentials?.remoteHost.isEmpty ?? true)
+                    if hasTailscale && hasRelay {
+                        Text(L10n.t("Tailscale + Relay E2EE", "Tailscale + E2EE Relay"))
+                            .foregroundStyle(.cyan)
+                    } else if hasTailscale {
                         Text("Tailscale")
                             .foregroundStyle(.cyan)
+                    } else if hasRelay {
+                        Text(L10n.t("Relay E2EE activo", "E2EE Relay active"))
+                            .foregroundStyle(.green)
                     } else {
                         Text(L10n.t("Solo Wi-Fi local", "Local Wi-Fi only"))
                             .foregroundStyle(.secondary)
@@ -368,6 +373,20 @@ private struct ConnectionSettingsView: View {
                             .foregroundStyle(.secondary)
                     }
 
+                    if let relay = engine.credentials?.relayBaseUrl, !relay.isEmpty {
+                        Button(role: .destructive) {
+                            relayUrlInput = ""
+                            engine.updateRelayUrl("")
+                            savedRelayFeedback = true
+                            Task {
+                                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                                savedRelayFeedback = false
+                            }
+                        } label: {
+                            Text(L10n.t("Quitar Relay (usar solo Tailscale / Wi-Fi)", "Remove Relay (use Tailscale / Wi-Fi only)"))
+                        }
+                    }
+
                     NavigationLink(L10n.t("IP y puerto manual", "Manual IP & port")) {
                         AdvancedNetworkView(engine: engine)
                     }
@@ -377,8 +396,8 @@ private struct ConnectionSettingsView: View {
             } footer: {
                 Text(
                     L10n.t(
-                        "• Relay E2EE 24/7 (Recomendado): funciona automáticamente al activar Pro en tu receptor, sin instalar VPN.\n• Tailscale (opcional): instala Tailscale en ambos teléfonos, escribe arriba la IP 100.x.y.z de tu receptor y el puerto 8443, y guarda. Si está configurado, GaleryBridge usará Tailscale automáticamente fuera de casa.",
-                        "• 24/7 E2EE Relay (Recommended): works automatically once Pro is active on your receiver—no VPN needed.\n• Tailscale (optional): install Tailscale on both phones, enter your receiver's 100.x.y.z IP and port 8443 above, and save. When configured, GaleryBridge uses Tailscale automatically away from home.",
+                        "Orden automático: Wi-Fi local → Tailscale (si está configurado) → Relay E2EE.\n\n• Relay E2EE 24/7 (Recomendado): funciona automáticamente al activar Pro en tu receptor, sin instalar VPN.\n• Cambiar a solo Tailscale: instala Tailscale en ambos teléfonos, escribe arriba la IP 100.x.y.z de tu receptor y puerto 8443, toca «Guardar ruta remota» y luego toca «Quitar Relay» (o borra la URL del Relay) para no pasar por el servidor Relay.",
+                        "Automatic priority: Local Wi-Fi → Tailscale (if configured) → E2EE Relay.\n\n• 24/7 E2EE Relay (Recommended): works automatically once Pro is active on your receiver—no VPN needed.\n• Switch to Tailscale only: install Tailscale on both phones, enter your receiver's 100.x.y.z IP and port 8443 above, tap \"Save remote route\", then tap \"Remove Relay\" (or clear the Relay URL) so traffic never goes through the Relay server.",
                     ),
                 )
             }

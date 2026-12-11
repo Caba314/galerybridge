@@ -1754,6 +1754,17 @@ class MainActivity : Activity() {
             attachDraftWatcher(rPortInput) { draftRemotePort = it }
             netCard.addView(rHostRow)
             netCard.addView(rPortRow)
+            netCard.addView(OledGlassUi.bodyText(
+                this,
+                L10n.t(
+                    "Orden automático: Wi-Fi local → Tailscale (IP 100.x.y.z) → Relay E2EE.\n" +
+                        "Si quieres usar solo Tailscale sin Relay, desactiva el Relay en el receptor y guarda aquí su IP 100.x.y.z y puerto 8443.",
+                    "Automatic priority: Local Wi-Fi → Tailscale (100.x.y.z IP) → E2EE Relay.\n" +
+                        "To use Tailscale only without Relay, disable Relay on your receiver and save its 100.x.y.z IP and port 8443 here.",
+                ),
+                OledGlassUi.TEXT_SECONDARY,
+                12f,
+            ))
             netCard.addView(OledGlassUi.prominentButton(this, L10n.t("Guardar ruta remota", "Save remote route"), OledGlassUi.ACCENT_CYAN) {
                 val rh = rHostInput.text.toString().trim()
                 val rp = rPortInput.text.toString().trim().toIntOrNull()
@@ -2272,15 +2283,17 @@ class MainActivity : Activity() {
             .setMessage(
                 L10n.t(
                     "Si prefieres usar tu propia red Tailscale en lugar del Relay E2EE:\n\n" +
-                        "1. Instala Tailscale en este dispositivo receptor y en tu iPhone/Android emisor (con la misma cuenta).\n" +
+                        "1. Instala y conecta Tailscale en este dispositivo receptor y en tu iPhone/Android emisor (con la misma cuenta).\n" +
                         "2. Copia la IP Tailscale (100.x.y.z) de este dispositivo receptor.\n" +
-                        "3. En tu teléfono emisor, ve a Configuración → Conexión y acceso remoto → escribe esa IP 100.x.y.z y el puerto $port.\n\n" +
-                        "GaleryBridge usará Wi-Fi local en casa y tu ruta Tailscale fuera de casa automáticamente.",
+                        "3. En tu teléfono emisor, ve a Configuración → Conexión local y remota → escribe esa IP 100.x.y.z y el puerto $port, y guarda.\n" +
+                        "4. Para usar SOLO Tailscale (sin pasar por el servidor Relay), toca «Quitar Relay» o deja vacía la URL del Relay en el emisor.\n\n" +
+                        "Orden automático: Wi-Fi local → Tailscale → Relay E2EE (si ambos están configurados, Relay solo actúa como respaldo).",
                     "If you prefer using your own Tailscale network instead of the E2EE Relay:\n\n" +
-                        "1. Install Tailscale on this receiver device and on your sender iPhone/Android (same account).\n" +
+                        "1. Install and connect Tailscale on this receiver device and on your sender iPhone/Android (same account).\n" +
                         "2. Copy this receiver's Tailscale IP (100.x.y.z).\n" +
-                        "3. On your sender phone, open Settings → Connection & Remote Access → enter that 100.x.y.z IP and port $port.\n\n" +
-                        "GaleryBridge will automatically use local Wi-Fi at home and Tailscale away from home.",
+                        "3. On your sender phone, open Settings → Local & Remote → enter that 100.x.y.z IP and port $port, then save.\n" +
+                        "4. To use Tailscale ONLY (never routing through the Relay server), tap \"Remove Relay\" or clear the Relay URL on the sender.\n\n" +
+                        "Automatic priority: Local Wi-Fi → Tailscale → E2EE Relay (if both are configured, Relay only acts as fallback).",
                 )
             )
             .setPositiveButton(L10n.t("Abrir Opciones avanzadas", "Open Advanced options")) { _, _ ->
