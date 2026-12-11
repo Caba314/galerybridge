@@ -3,6 +3,17 @@ import AppIntents
 import Foundation
 import Security
 
+public enum L10n {
+    public static var isSpanish: Bool {
+        let code = Locale.preferredLanguages.first?.lowercased() ?? "en"
+        return code.hasPrefix("es")
+    }
+
+    public static func t(_ es: String, _ en: String) -> String {
+        isSpanish ? es : en
+    }
+}
+
 public struct PixelVaultSyncAttributes: ActivityAttributes {
     public struct ContentState: Codable, Hashable {
         public var statusTitle: String

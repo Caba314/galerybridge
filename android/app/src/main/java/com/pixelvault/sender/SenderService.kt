@@ -25,6 +25,7 @@ import android.provider.MediaStore
 import android.util.Log
 import com.pixelvault.AppRole
 import com.pixelvault.DeviceRoleStore
+import com.pixelvault.L10n
 import com.pixelvault.MainActivity
 import java.io.FileNotFoundException
 import java.security.MessageDigest
@@ -68,7 +69,7 @@ class SenderService : Service() {
         isDestroyed = false
         store = SenderStateStore.getInstance(this)
         ensureNotificationChannel()
-        val notif = buildNotification("Respaldo continuo listo")
+        val notif = buildNotification(L10n.t("Respaldo continuo listo", "Continuous backup ready"))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(NOTIFICATION_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         } else {
@@ -112,7 +113,7 @@ class SenderService : Service() {
         isDestroyed = true
         mainHandler.removeCallbacksAndMessages(null)
         store.updateLiveStatus {
-            it.copy(isSyncing = false, currentFile = null, statusText = "Sincronización detenida")
+            it.copy(isSyncing = false, currentFile = null, statusText = L10n.t("Sincronización detenida", "Sync stopped"))
         }
         stopSelf(startId)
     }
@@ -129,7 +130,7 @@ class SenderService : Service() {
         mainHandler.removeCallbacksAndMessages(null)
         runCatching { nsdDiscovery.stop() }
         store.updateLiveStatus {
-            it.copy(isSyncing = false, currentFile = null, statusText = "Sincronización detenida")
+            it.copy(isSyncing = false, currentFile = null, statusText = L10n.t("Sincronización detenida", "Sync stopped"))
         }
         syncExecutor.shutdownNow()
         super.onDestroy()
@@ -178,8 +179,15 @@ class SenderService : Service() {
         if (isDestroyed || syncExecutor.isShutdown) return
         val creds = store.loadCredentials()
         if (creds == null) {
-            updateNotification("Sin vincular a un dispositivo receptor")
-            store.updateLiveStatus { it.copy(statusText = "Pendiente de vincular con tu dispositivo receptor") }
+            updateNotification(L10n.t("Sin vincular a un dispositivo receptor", "Not paired with a receiver device"))
+            store.updateLiveStatus {
+                it.copy(
+                    statusText = L10n.t(
+                        "Pendiente de vincular con tu dispositivo receptor",
+                        "Waiting to pair with your receiver device",
+                    )
+                )
+            }
             return
         }
         if (!force && !store.autoSyncEnabled) {
@@ -187,16 +195,24 @@ class SenderService : Service() {
         }
         if (!store.allowCellularSync && !isOnUnmeteredLocalNetwork()) {
             store.updateLiveStatus {
-                it.copy(statusText = "En espera de Wi-Fi (datos móviles desactivados)")
+                it.copy(
+                    statusText = L10n.t(
+                        "En espera de Wi-Fi (datos móviles desactivados)",
+                        "Waiting for Wi-Fi (cellular data disabled)",
+                    )
+                )
             }
-            updateNotification("En espera de Wi-Fi")
+            updateNotification(L10n.t("En espera de Wi-Fi", "Waiting for Wi-Fi"))
             return
         }
         if (!hasMediaPermission()) {
             store.updateLiveStatus {
-                it.copy(statusText = "Falta permiso de fotos y videos", lastError = "Otorga permiso de galería")
+                it.copy(
+                    statusText = L10n.t("Falta permiso de fotos y videos", "Photos & videos permission required"),
+                    lastError = L10n.t("Otorga permiso de galería", "Grant gallery permission"),
+                )
             }
-            updateNotification("Falta permiso de fotos y videos")
+            updateNotification(L10n.t("Falta permiso de fotos y videos", "Photos & videos permission required"))
             return
         }
         if (!isSyncRunning.compareAndSet(false, true)) {
@@ -215,7 +231,7 @@ class SenderService : Service() {
                         it.copy(
                             isSyncing = false,
                             currentFile = null,
-                            lastError = e.message ?: "Error de sincronización",
+                            lastError = e.message ?: L10n.t("Error de sincronización", "Sync error"),
                         )
                     }
                 } finally {
@@ -255,7 +271,11 @@ class SenderService : Service() {
     private fun runSyncCycle(initialCreds: PairingCredentials, manualTrigger: Boolean) {
         var creds = initialCreds
         store.updateLiveStatus {
-            it.copy(isSyncing = true, statusText = "Buscando fotos y videos nuevos...", lastError = null)
+            it.copy(
+                isSyncing = true,
+                statusText = L10n.t("Buscando fotos y videos nuevos...", "Scanning for new photos and videos..."),
+                lastError = null,
+            )
         }
 
         try {
@@ -266,12 +286,17 @@ class SenderService : Service() {
                 store.updateLiveStatus {
                     it.copy(
                         isSyncing = false,
-                        statusText = "Todo respaldado en el receptor",
+                        statusText = L10n.t("Todo respaldado en el receptor", "All backed up to receiver"),
                         currentFile = null,
                         pendingCount = 0,
                     )
                 }
-                updateNotification("Todo respaldado (${store.completedCount()} archivos)")
+                updateNotification(
+                    L10n.t(
+                        "Todo respaldado (${store.completedCount()} archivos)",
+                        "All backed up (${store.completedCount()} files)",
+                    )
+                )
                 return
             }
 
@@ -280,18 +305,32 @@ class SenderService : Service() {
                 store.updateLiveStatus {
                     it.copy(
                         isSyncing = false,
-                        statusText = "${pending.size} pendientes (esperando Wi-Fi o red remota)",
-                        lastError = "No se pudo conectar al receptor en LAN ni por red remota",
+                        statusText = L10n.t(
+                            "${pending.size} pendientes (esperando Wi-Fi o red remota)",
+                            "${pending.size} pending (waiting for Wi-Fi or remote network)",
+                        ),
+                        lastError = L10n.t(
+                            "No se pudo conectar al receptor en LAN ni por red remota",
+                            "Could not connect to receiver over LAN or remote network",
+                        ),
                         currentFile = null,
                     )
                 }
-                updateNotification("${pending.size} pendientes • Esperando conexión al receptor")
+                updateNotification(
+                    L10n.t(
+                        "${pending.size} pendientes • Esperando conexión al receptor",
+                        "${pending.size} pending • Waiting for receiver connection",
+                    )
+                )
                 return
             }
 
             creds = store.loadCredentials() ?: creds
             store.updateLiveStatus {
-                it.copy(activeRoute = endpoint.routeLabel, statusText = "Enviando ${pending.size} archivos...")
+                it.copy(
+                    activeRoute = endpoint.routeLabel,
+                    statusText = L10n.t("Enviando ${pending.size} archivos...", "Sending ${pending.size} files..."),
+                )
             }
 
             var remaining = pending.size
@@ -311,10 +350,15 @@ class SenderService : Service() {
                     it.copy(
                         currentFile = item.filename,
                         pendingCount = remaining,
-                        statusText = "Enviando ${item.filename}...",
+                        statusText = L10n.t("Enviando ${item.filename}...", "Sending ${item.filename}..."),
                     )
                 }
-                updateNotification("Enviando ${item.filename} ($remaining restantes)")
+                updateNotification(
+                    L10n.t(
+                        "Enviando ${item.filename} ($remaining restantes)",
+                        "Sending ${item.filename} ($remaining remaining)",
+                    )
+                )
 
                 when (uploadSingleMedia(creds, endpoint, item)) {
                     UploadOutcome.SUCCESS -> {
@@ -337,7 +381,11 @@ class SenderService : Service() {
 
             if (isDestroyed) {
                 store.updateLiveStatus {
-                    it.copy(isSyncing = false, currentFile = null, statusText = "Sincronización detenida")
+                    it.copy(
+                        isSyncing = false,
+                        currentFile = null,
+                        statusText = L10n.t("Sincronización detenida", "Sync stopped"),
+                    )
                 }
                 return
             }
@@ -348,10 +396,18 @@ class SenderService : Service() {
                         isSyncing = false,
                         pendingCount = finalPending,
                         currentFile = null,
-                        statusText = "En espera de Wi-Fi (datos móviles desactivados)",
+                        statusText = L10n.t(
+                            "En espera de Wi-Fi (datos móviles desactivados)",
+                            "Waiting for Wi-Fi (cellular data disabled)",
+                        ),
                     )
                 }
-                updateNotification("En espera de Wi-Fi ($finalPending pendientes)")
+                updateNotification(
+                    L10n.t(
+                        "En espera de Wi-Fi ($finalPending pendientes)",
+                        "Waiting for Wi-Fi ($finalPending pending)",
+                    )
+                )
                 return
             }
             store.updateLiveStatus {
@@ -359,12 +415,22 @@ class SenderService : Service() {
                     isSyncing = false,
                     pendingCount = finalPending,
                     currentFile = null,
-                    statusText = if (finalPending == 0) "Todo respaldado en el receptor" else "$finalPending pendientes",
+                    statusText = if (finalPending == 0) {
+                        L10n.t("Todo respaldado en el receptor", "All backed up to receiver")
+                    } else {
+                        L10n.t("$finalPending pendientes", "$finalPending pending")
+                    },
                 )
             }
             updateNotification(
-                if (finalPending == 0) "Todo respaldado (${store.completedCount()} archivos)"
-                else "$finalPending archivos pendientes"
+                if (finalPending == 0) {
+                    L10n.t(
+                        "Todo respaldado (${store.completedCount()} archivos)",
+                        "All backed up (${store.completedCount()} files)",
+                    )
+                } else {
+                    L10n.t("$finalPending archivos pendientes", "$finalPending pending files")
+                }
             )
         } finally {
             store.updateLiveStatus { it.copy(isSyncing = false, currentFile = null) }
@@ -382,12 +448,12 @@ class SenderService : Service() {
         val candidates = mutableListOf<ActiveEndpoint>()
         if (!creds.lanHost.isNullOrBlank()) {
             val lp = creds.lanPort ?: 8443
-            candidates.add(ActiveEndpoint(creds.lanHost, lp, "Wi-Fi Local"))
+            candidates.add(ActiveEndpoint(creds.lanHost, lp, L10n.t("Wi-Fi Local", "Local Wi-Fi")))
         }
         if (creds.remoteHost.isNotBlank()) {
             val rp = creds.remotePort.takeIf { it > 0 } ?: 8443
             if (candidates.none { it.host == creds.remoteHost && it.port == rp }) {
-                val label = if (PixelTlsClient.isTailscaleHost(creds.remoteHost)) "Tailscale" else "Remoto"
+                val label = if (PixelTlsClient.isTailscaleHost(creds.remoteHost)) "Tailscale" else L10n.t("Remoto", "Remote")
                 candidates.add(ActiveEndpoint(creds.remoteHost, rp, label))
             }
         }
@@ -420,7 +486,7 @@ class SenderService : Service() {
             while (!isDestroyed && System.currentTimeMillis() < deadline) {
                 val match = nsdDiscovery.currentEndpoints().firstOrNull { it.pixelId == pixelId }
                 if (match != null) {
-                    return listOf(ActiveEndpoint(match.host, match.port, "Wi-Fi Local (NSD)"))
+                    return listOf(ActiveEndpoint(match.host, match.port, L10n.t("Wi-Fi Local (NSD)", "Local Wi-Fi (NSD)")))
                 }
                 try {
                     Thread.sleep(250L)
@@ -431,7 +497,7 @@ class SenderService : Service() {
             }
             nsdDiscovery.currentEndpoints()
                 .filter { it.pixelId == pixelId }
-                .map { ActiveEndpoint(it.host, it.port, "Wi-Fi Local (NSD)") }
+                .map { ActiveEndpoint(it.host, it.port, L10n.t("Wi-Fi Local (NSD)", "Local Wi-Fi (NSD)")) }
         } finally {
             runCatching { nsdDiscovery.stop() }
         }
@@ -442,7 +508,7 @@ class SenderService : Service() {
         candidates: List<ActiveEndpoint>,
     ): ActiveEndpoint? {
         for (candidate in candidates) {
-            val timeout = if (candidate.routeLabel.startsWith("Wi-Fi")) 3000 else 10000
+            val timeout = if (candidate.routeLabel.contains("Wi-Fi")) 3000 else 10000
             val health = runCatching {
                 PixelTlsClient.getHealth(
                     host = candidate.host,
@@ -536,7 +602,7 @@ class SenderService : Service() {
                         e2eeKeyHex = if (endpoint.relayBaseUrl != null) creds.e2eeKeyHex else null,
                     )
                 }
-            } ?: throw IllegalStateException("No se pudo abrir ${item.filename}")
+            } ?: throw IllegalStateException(L10n.t("No se pudo abrir ${item.filename}", "Could not open ${item.filename}"))
 
             try {
                 PixelTlsClient.completeTransfer(
@@ -570,8 +636,8 @@ class SenderService : Service() {
         } catch (e: Exception) {
             store.updateLiveStatus {
                 it.copy(
-                    lastError = "${item.filename}: ${e.message ?: "Error de red"}",
-                    statusText = "Error enviando ${item.filename}",
+                    lastError = "${item.filename}: ${e.message ?: L10n.t("Error de red", "Network error")}",
+                    statusText = L10n.t("Error enviando ${item.filename}", "Error sending ${item.filename}"),
                 )
             }
             classifyUploadError(e)
@@ -714,7 +780,7 @@ class SenderService : Service() {
                 if (r <= 0) break
                 md.update(buf, 0, r)
             }
-        } ?: throw IllegalStateException("No se pudo leer archivo para SHA-256")
+        } ?: throw IllegalStateException(L10n.t("No se pudo leer archivo para SHA-256", "Could not read file for SHA-256"))
         return md.digest().joinToString("") { "%02x".format(it) }
     }
 
@@ -748,7 +814,7 @@ class SenderService : Service() {
             val nm = getSystemService(NotificationManager::class.java)
             val ch = NotificationChannel(
                 CHANNEL_ID,
-                "GaleryBridge Emisor",
+                L10n.t("GaleryBridge Emisor", "GaleryBridge Sender"),
                 NotificationManager.IMPORTANCE_LOW,
             )
             ch.setShowBadge(false)
@@ -771,7 +837,7 @@ class SenderService : Service() {
         }
         return builder
             .setSmallIcon(android.R.drawable.ic_menu_upload)
-            .setContentTitle("GaleryBridge (Emisor)")
+            .setContentTitle(L10n.t("GaleryBridge (Emisor)", "GaleryBridge (Sender)"))
             .setContentText(text)
             .setOngoing(true)
             .setContentIntent(openIntent)

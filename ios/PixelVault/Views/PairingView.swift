@@ -32,16 +32,22 @@ struct PairingView: View {
 
     private var disabledReason: String? {
         if isPairing {
-            return "Vinculando..."
+            return L10n.t("Vinculando...", "Pairing...")
         }
         if trimmedHost.isEmpty {
-            return "Selecciona tu dispositivo receptor en Wi-Fi o escribe su IP en Opciones avanzadas."
+            return L10n.t(
+                "Selecciona tu dispositivo receptor en Wi-Fi o escribe su IP en Opciones avanzadas.",
+                "Select your receiver device on Wi-Fi or enter its IP in Manual IP & port.",
+            )
         }
         if !(1...65535).contains(parsedPort) {
-            return "Puerto inválido."
+            return L10n.t("Puerto inválido.", "Invalid port.")
         }
         if trimmedCode.count != 6 {
-            return "Ingresa el código de 6 dígitos que muestra tu dispositivo receptor."
+            return L10n.t(
+                "Ingresa el código de 6 dígitos que muestra tu dispositivo receptor.",
+                "Enter the 6-digit code shown on your receiver device.",
+            )
         }
         return nil
     }
@@ -71,12 +77,12 @@ struct PairingView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .background(Color.black.ignoresSafeArea())
-        .navigationTitle("Vincular receptor")
+        .navigationTitle(L10n.t("Vincular receptor", "Pair Receiver"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if showsDismissButton {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cerrar") {
+                    Button(L10n.t("Cerrar", "Close")) {
                         dismiss()
                     }
                 }
@@ -87,7 +93,7 @@ struct PairingView: View {
                 } label: {
                     Image(systemName: "arrow.clockwise")
                 }
-                .accessibilityLabel("Buscar receptor en Wi-Fi")
+                .accessibilityLabel(L10n.t("Buscar receptor en Wi-Fi", "Search for receiver on Wi-Fi"))
             }
         }
         .sheet(isPresented: $showQrScanner) {
@@ -116,13 +122,18 @@ struct PairingView: View {
                 .background(Color.blue.opacity(0.12), in: Circle())
 
             VStack(spacing: 6) {
-                Text("Conecta con tu dispositivo receptor")
+                Text(L10n.t("Conecta con tu dispositivo receptor", "Connect to your receiver device"))
                     .font(.title3.weight(.semibold))
-                Text("Abre PixelVault en tu dispositivo receptor y escanea el código QR para comenzar el respaldo automático en calidad original.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(
+                    L10n.t(
+                        "Abre PixelVault en tu dispositivo receptor y escanea el código QR para comenzar el respaldo automático en calidad original.",
+                        "Open PixelVault on your receiver device and scan the QR code to start automatic original-quality backup.",
+                    ),
+                )
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
             }
 
             Button {
@@ -135,7 +146,7 @@ struct PairingView: View {
                     } else {
                         Image(systemName: "qrcode.viewfinder")
                     }
-                    Text(isPairing ? "Vinculando..." : "Escanear código QR")
+                    Text(isPairing ? L10n.t("Vinculando...", "Pairing...") : L10n.t("Escanear código QR", "Scan QR code"))
                         .fontWeight(.semibold)
                 }
                 .frame(maxWidth: .infinity)
@@ -159,7 +170,7 @@ struct PairingView: View {
             }
             .padding(.top, 12)
         } label: {
-            Text("Vincular manualmente con código")
+            Text(L10n.t("Vincular manualmente con código", "Pair manually with code"))
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(.secondary)
         }
@@ -173,7 +184,10 @@ struct PairingView: View {
         guard let url = URL(string: raw.trimmingCharacters(in: .whitespacesAndNewlines)),
               (url.scheme?.lowercased() == "galerybridge" || url.scheme?.lowercased() == "pixelvault"),
               url.host?.lowercased() == "pair" else {
-            qrErrorMessage = "El código QR escaneado no corresponde a GaleryBridge."
+            qrErrorMessage = L10n.t(
+                "El código QR escaneado no corresponde a GaleryBridge.",
+                "The scanned QR code is not a valid GaleryBridge code.",
+            )
             return
         }
         if let comps = URLComponents(url: url, resolvingAgainstBaseURL: false) {
@@ -208,7 +222,7 @@ struct PairingView: View {
     private var discoveredSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("En tu Wi-Fi")
+                Text(L10n.t("En tu Wi-Fi", "On your Wi-Fi"))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -220,11 +234,17 @@ struct PairingView: View {
 
             if engine.discovery.discoveredPixels.isEmpty {
                 HStack(spacing: 8) {
-                    Text(engine.discovery.discoveryError ?? "Buscando tu dispositivo receptor en el mismo Wi-Fi...")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Text(
+                        engine.discovery.discoveryError
+                            ?? L10n.t(
+                                "Buscando tu dispositivo receptor en el mismo Wi-Fi...",
+                                "Searching for your receiver device on the same Wi-Fi...",
+                            ),
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                     Spacer(minLength: 0)
-                    Button("Buscar") {
+                    Button(L10n.t("Buscar", "Search")) {
                         engine.discovery.restart()
                     }
                     .font(.caption.weight(.medium))
@@ -265,14 +285,14 @@ struct PairingView: View {
     private var credentialsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             LabeledLiquidField(
-                label: "Código de 6 dígitos",
+                label: L10n.t("Código de 6 dígitos", "6-digit code"),
                 placeholder: "000000",
                 text: $pairingCodeInput,
                 keyboard: .numberPad,
             )
 
             LabeledLiquidField(
-                label: "Nombre de este iPhone (opcional)",
+                label: L10n.t("Nombre de este iPhone (opcional)", "Name for this iPhone (optional)"),
                 placeholder: UIDevice.current.name,
                 text: $deviceNameInput,
                 keyboard: .default,
@@ -285,19 +305,19 @@ struct PairingView: View {
         DisclosureGroup(isExpanded: $showAdvancedNetwork) {
             VStack(spacing: 10) {
                 LabeledLiquidField(
-                    label: "Dirección IP del receptor",
+                    label: L10n.t("Dirección IP del receptor", "Receiver IP address"),
                     placeholder: "192.168.x.x",
                     text: $hostInput,
                     keyboard: .asciiCapable,
                 )
                 LabeledLiquidField(
-                    label: "Puerto",
+                    label: L10n.t("Puerto", "Port"),
                     placeholder: "8443",
                     text: $portInput,
                     keyboard: .numberPad,
                 )
                 LabeledLiquidField(
-                    label: "IP remota / Tailscale (opcional)",
+                    label: L10n.t("IP remota / Tailscale (opcional)", "Remote IP / Tailscale (optional)"),
                     placeholder: "100.x.x.x",
                     text: $remoteHostInput,
                     keyboard: .asciiCapable,
@@ -305,7 +325,7 @@ struct PairingView: View {
             }
             .padding(.top, 8)
         } label: {
-            Text("IP y puerto manual")
+            Text(L10n.t("IP y puerto manual", "Manual IP & port"))
                 .font(.caption.weight(.medium))
                 .foregroundStyle(.secondary)
         }
@@ -350,7 +370,7 @@ struct PairingView: View {
                     if isPairing {
                         ProgressView()
                     }
-                    Text(isPairing ? "Vinculando..." : "Vincular")
+                    Text(isPairing ? L10n.t("Vinculando...", "Pairing...") : L10n.t("Vincular", "Pair"))
                         .fontWeight(.semibold)
                 }
                 .frame(maxWidth: .infinity)
@@ -395,7 +415,7 @@ private struct QrScannerSheetView: View {
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
                             .padding(.horizontal, 24)
-                        Button("Abrir Ajustes") {
+                        Button(L10n.t("Abrir Ajustes", "Open Settings")) {
                             if let url = URL(string: UIApplication.openSettingsURLString) {
                                 UIApplication.shared.open(url)
                             }
@@ -415,7 +435,7 @@ private struct QrScannerSheetView: View {
                         RoundedRectangle(cornerRadius: 24, style: .continuous)
                             .stroke(Color.white.opacity(0.85), lineWidth: 2)
                             .frame(width: 240, height: 240)
-                        Text("Apunta al código QR en tu dispositivo receptor")
+                        Text(L10n.t("Apunta al código QR en tu dispositivo receptor", "Point at the QR code on your receiver device"))
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 16)
@@ -426,11 +446,11 @@ private struct QrScannerSheetView: View {
                     }
                 }
             }
-            .navigationTitle("Escanear QR")
+            .navigationTitle(L10n.t("Escanear QR", "Scan QR"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancelar", action: onCancel)
+                    Button(L10n.t("Cancelar", "Cancel"), action: onCancel)
                 }
             }
         }
@@ -490,12 +510,22 @@ private final class QrScannerViewController: UIViewController, AVCaptureMetadata
                     if granted {
                         self?.configureSession()
                     } else {
-                        self?.onError?("Permite acceso a la cámara en Ajustes para escanear el código QR.")
+                        self?.onError?(
+                            L10n.t(
+                                "Permite acceso a la cámara en Ajustes para escanear el código QR.",
+                                "Allow camera access in Settings to scan the QR code.",
+                            ),
+                        )
                     }
                 }
             }
         default:
-            onError?("Permite acceso a la cámara en Ajustes para escanear el código QR.")
+            onError?(
+                L10n.t(
+                    "Permite acceso a la cámara en Ajustes para escanear el código QR.",
+                    "Allow camera access in Settings to scan the QR code.",
+                ),
+            )
         }
     }
 
@@ -503,14 +533,24 @@ private final class QrScannerViewController: UIViewController, AVCaptureMetadata
         guard let device = AVCaptureDevice.default(for: .video),
               let input = try? AVCaptureDeviceInput(device: device),
               session.canAddInput(input) else {
-            onError?("No se pudo iniciar la cámara en este dispositivo.")
+            onError?(
+                L10n.t(
+                    "No se pudo iniciar la cámara en este dispositivo.",
+                    "Could not start the camera on this device.",
+                ),
+            )
             return
         }
         session.addInput(input)
 
         let output = AVCaptureMetadataOutput()
         guard session.canAddOutput(output) else {
-            onError?("No se pudo configurar el lector QR.")
+            onError?(
+                L10n.t(
+                    "No se pudo configurar el lector QR.",
+                    "Could not configure the QR scanner.",
+                ),
+            )
             return
         }
         session.addOutput(output)

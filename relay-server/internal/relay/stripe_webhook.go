@@ -176,40 +176,78 @@ func (s *Server) handleCheckoutSuccess(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sessionID := strings.TrimSpace(r.URL.Query().Get("session_id"))
+	isEs := strings.HasPrefix(strings.ToLower(strings.TrimSpace(r.Header.Get("Accept-Language"))), "es")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 
 	rec, found := s.licenses.FindBySession(sessionID)
 	if !found {
-		// Webhook may still be in flight for 1-2 seconds; auto-refresh smoothly.
 		refreshMeta := ""
 		if sessionID != "" {
 			refreshMeta = `<meta http-equiv="refresh" content="2">`
 		}
+		lang := "en"
+		title := "Activating GaleryBridge Pro..."
+		h1 := "Confirming your payment..."
+		body := "We are generating your <strong>GaleryBridge Pro</strong> license. This page will refresh automatically in a few seconds."
+		if isEs {
+			lang = "es"
+			title = "Activando GaleryBridge Pro..."
+			h1 = "Confirmando tu pago..."
+			body = "Estamos generando tu licencia <strong>GaleryBridge Pro</strong>. Esta página se actualizará automáticamente en unos segundos."
+		}
 		fmt.Fprintf(w, `<!DOCTYPE html>
-<html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">%s
-<title>Activando GaleryBridge Pro...</title>
+<html lang="%s"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">%s
+<title>%s</title>
 <style>
 body{background:#000;color:#f5f5f7;font-family:-apple-system,BlinkMacSystemFont,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:24px;margin:0}
 .card{max-width:440px;width:100%%;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);border-radius:20px;padding:32px;text-align:center}
 h1{font-size:1.35rem;margin:0 0 10px}p{color:#9a9aa3;font-size:.95rem;line-height:1.5;margin:0}
 </style></head><body><div class="card">
-<h1>Confirmando tu pago...</h1>
-<p>Estamos generando tu licencia <strong>GaleryBridge Pro</strong>. Esta página se actualizará automáticamente en unos segundos.</p>
-</div></body></html>`, refreshMeta)
+<h1>%s</h1>
+<p>%s</p>
+</div></body></html>`, lang, refreshMeta, title, h1, body)
 		return
 	}
 
-	planLabel := "Pro Mensual"
-	if rec.Plan == "yearly" || rec.Plan == "founder" {
-		planLabel = "Pro Anual"
-	}
 	safeKey := html.EscapeString(rec.Key)
 	safeExp := html.EscapeString(rec.ExpiresAt.Format("2006-01-02"))
+	lang := "en"
+	planLabel := "Pro Monthly"
+	if rec.Plan == "yearly" || rec.Plan == "founder" {
+		planLabel = "Pro Yearly"
+	}
+	pageTitle := "Your GaleryBridge Pro License"
+	pillText := fmt.Sprintf("✓ %s active until %s", planLabel, safeExp)
+	h1 := "Thank you for supporting GaleryBridge!"
+	sub := "Save this Pro license key:"
+	copyBtn := "Copy key"
+	copiedBtn := "Key copied!"
+	step1 := "Open <strong>GaleryBridge</strong> on your Android receiver device."
+	step2 := "Go to <strong>Settings → Plan &amp; License</strong>."
+	step3 := "Paste your key and tap <strong>Activate Pro License</strong>."
+	back := "Back to GaleryBridge"
+	if isEs {
+		lang = "es"
+		planLabel = "Pro Mensual"
+		if rec.Plan == "yearly" || rec.Plan == "founder" {
+			planLabel = "Pro Anual"
+		}
+		pageTitle = "Tu licencia GaleryBridge Pro"
+		pillText = fmt.Sprintf("✓ %s activo hasta %s", planLabel, safeExp)
+		h1 = "¡Gracias por apoyar GaleryBridge!"
+		sub = "Guarda este código de licencia Pro:"
+		copyBtn = "Copiar código"
+		copiedBtn = "¡Código copiado!"
+		step1 = "Abre <strong>GaleryBridge</strong> en tu dispositivo receptor Android."
+		step2 = "Entra a <strong>Configuración → Plan y licencia</strong>."
+		step3 = "Pega tu código y pulsa <strong>Activar licencia Pro</strong>."
+		back = "Volver a GaleryBridge"
+	}
 
 	fmt.Fprintf(w, `<!DOCTYPE html>
-<html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Tu licencia GaleryBridge Pro</title>
+<html lang="%s"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>%s</title>
 <style>
 body{background:#000;color:#f5f5f7;font-family:-apple-system,BlinkMacSystemFont,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:24px;margin:0}
 .card{max-width:480px;width:100%%;background:rgba(255,255,255,.04);border:1px solid rgba(52,211,153,.35);border-radius:22px;padding:32px;text-align:center}
@@ -223,16 +261,16 @@ ol{text-align:left;color:#9a9aa3;font-size:.88rem;padding-left:20px;margin:0 0 1
 li{margin-bottom:6px}strong{color:#f5f5f7}
 a{color:#38bdf8;text-decoration:none;font-size:.88rem}
 </style></head><body><div class="card">
-<div class="pill">✓ %s activo hasta %s</div>
-<h1>¡Gracias por apoyar GaleryBridge!</h1>
-<p>Guarda este código de licencia Pro:</p>
+<div class="pill">%s</div>
+<h1>%s</h1>
+<p>%s</p>
 <div class="keybox" id="k">%s</div>
-<button onclick="navigator.clipboard.writeText(document.getElementById('k').innerText);this.innerText='¡Código copiado!'">Copiar código</button>
+<button onclick="navigator.clipboard.writeText(document.getElementById('k').innerText);this.innerText='%s'">%s</button>
 <ol>
-  <li>Abre <strong>GaleryBridge</strong> en tu dispositivo receptor Android.</li>
-  <li>Entra a <strong>Configuración → Plan y licencia</strong>.</li>
-  <li>Pega tu código y pulsa <strong>Activar licencia Pro</strong>.</li>
+  <li>%s</li>
+  <li>%s</li>
+  <li>%s</li>
 </ol>
-<a href="https://caba314.github.io/galerybridge/">Volver a GaleryBridge</a>
-</div></body></html>`, planLabel, safeExp, safeKey)
+<a href="https://caba314.github.io/galerybridge/">%s</a>
+</div></body></html>`, lang, pageTitle, pillText, h1, sub, safeKey, copiedBtn, copyBtn, step1, step2, step3, back)
 }

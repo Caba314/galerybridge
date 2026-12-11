@@ -68,7 +68,10 @@ class ReceiverService : Service() {
 
     private val snapshotListener: (PixelVaultStore.Snapshot) -> Unit = { snap ->
         if (!isDestroyed && snap.serverRunning && snap.port != null) {
-            val summary = "${snap.instanceAlias} · Puerto ${snap.port} · ${snap.storedOnPixelCount} en receptor · ${snap.purgedCount} liberados"
+            val summary = L10n.t(
+                "${snap.instanceAlias} · Puerto ${snap.port} · ${snap.storedOnPixelCount} en receptor · ${snap.purgedCount} liberados",
+                "${snap.instanceAlias} · Port ${snap.port} · ${snap.storedOnPixelCount} on receiver · ${snap.purgedCount} freed",
+            )
             updateNotification(summary)
         }
     }
@@ -78,7 +81,7 @@ class ReceiverService : Service() {
         isDestroyed = false
         store = PixelVaultStore.getInstance(this)
         ensureNotificationChannel()
-        val notif = buildNotification("Iniciando receptor HTTPS...")
+        val notif = buildNotification(L10n.t("Iniciando receptor HTTPS...", "Starting HTTPS receiver..."))
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
             startForeground(NOTIFICATION_ID, notif, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         } else {
@@ -255,7 +258,7 @@ class ReceiverService : Service() {
                 running = false,
                 port = null,
                 fingerprintColon = null,
-                error = "Error al iniciar TLS/HTTPS: ${e.message}",
+                error = L10n.t("Error al iniciar TLS/HTTPS: ${e.message}", "Failed to start TLS/HTTPS: ${e.message}"),
             )
             stopSelf()
         }
@@ -501,7 +504,7 @@ class ReceiverService : Service() {
     private fun ensureNotificationChannel() {
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "GaleryBridge Receptor",
+            L10n.t("GaleryBridge Receptor", "GaleryBridge Receiver"),
             NotificationManager.IMPORTANCE_LOW,
         )
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
@@ -534,14 +537,14 @@ class ReceiverService : Service() {
         )
 
         return Notification.Builder(this, CHANNEL_ID)
-            .setContentTitle("GaleryBridge activo")
+            .setContentTitle(L10n.t("GaleryBridge activo", "GaleryBridge active"))
             .setContentText(contentText)
             .setSmallIcon(android.R.drawable.stat_sys_upload)
             .setContentIntent(contentIntent)
             .addAction(
                 Notification.Action.Builder(
                     null,
-                    "Detener",
+                    L10n.t("Detener", "Stop"),
                     stopPendingIntent,
                 ).build(),
             )

@@ -8,6 +8,14 @@ struct ActivityTabView: View {
         case videos = "Videos"
 
         var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .all: return L10n.t("Todos", "All")
+            case .photos: return L10n.t("Fotos", "Photos")
+            case .videos: return L10n.t("Videos", "Videos")
+            }
+        }
     }
 
     enum StateFilter: String, CaseIterable, Identifiable {
@@ -17,6 +25,15 @@ struct ActivityTabView: View {
         case failed = "Errores"
 
         var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .all: return L10n.t("Todos", "All")
+            case .pending: return L10n.t("Pendientes", "Pending")
+            case .completed: return L10n.t("Respaldados", "Backed up")
+            case .failed: return L10n.t("Errores", "Errors")
+            }
+        }
     }
 
     @ObservedObject var engine: SyncEngine
@@ -74,13 +91,13 @@ struct ActivityTabView: View {
 
     private var retryDisabledReason: String? {
         if engine.credentials == nil {
-            return "Vincula tu dispositivo receptor primero."
+            return L10n.t("Vincula tu dispositivo receptor primero.", "Pair your receiver device first.")
         }
         if engine.isSyncing {
-            return "Transferencia en curso."
+            return L10n.t("Transferencia en curso.", "Transfer in progress.")
         }
         if !engine.allowCellularSync && !engine.isOnLocalInterface {
-            return "En espera de Wi-Fi."
+            return L10n.t("En espera de Wi-Fi.", "Waiting for Wi-Fi.")
         }
         return nil
     }
@@ -117,16 +134,16 @@ struct ActivityTabView: View {
             .refreshable {
                 await engine.scanPhotoLibrary()
             }
-            .searchable(text: $searchText, prompt: "Buscar")
+            .searchable(text: $searchText, prompt: L10n.t("Buscar", "Search"))
             .background(Color.black.ignoresSafeArea())
-            .navigationTitle("Actividad")
+            .navigationTitle(L10n.t("Actividad", "Activity"))
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     if !engine.items.isEmpty {
                         Menu {
-                            Picker("Tipo", selection: $categoryFilter) {
+                            Picker(L10n.t("Tipo", "Type"), selection: $categoryFilter) {
                                 ForEach(CategoryFilter.allCases) { cat in
-                                    Text(cat.rawValue).tag(cat)
+                                    Text(cat.title).tag(cat)
                                 }
                             }
                         } label: {
@@ -134,7 +151,7 @@ struct ActivityTabView: View {
                                 ? "line.3.horizontal.decrease.circle"
                                 : "line.3.horizontal.decrease.circle.fill")
                         }
-                        .accessibilityLabel("Filtrar por fotos o videos")
+                        .accessibilityLabel(L10n.t("Filtrar por fotos o videos", "Filter by photos or videos"))
                     }
 
                     if engine.isScanning {
@@ -154,7 +171,11 @@ struct ActivityTabView: View {
                         } label: {
                             Image(systemName: engine.isSyncing ? "pause.fill" : "arrow.clockwise")
                         }
-                        .accessibilityLabel(engine.isSyncing ? "Pausar respaldo" : "Actualizar actividad")
+                        .accessibilityLabel(
+                            engine.isSyncing
+                                ? L10n.t("Pausar respaldo", "Pause backup")
+                                : L10n.t("Actualizar actividad", "Refresh activity"),
+                        )
                     }
                 }
             }
@@ -183,9 +204,14 @@ struct ActivityTabView: View {
             Spacer(minLength: 8)
 
             if engine.pendingCount > 0 {
-                Text("\(engine.pendingCount) \(engine.pendingCount == 1 ? "restante" : "restantes")")
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                Text(
+                    L10n.t(
+                        "\(engine.pendingCount) \(engine.pendingCount == 1 ? "restante" : "restantes")",
+                        "\(engine.pendingCount) remaining",
+                    ),
+                )
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
             }
         }
         .padding(.horizontal, 14)
@@ -195,9 +221,12 @@ struct ActivityTabView: View {
 
     private var liveRouteSummary: String {
         if let ep = engine.activeEndpoint {
-            return "Respaldando · \(friendlyRouteLabel(for: ep.routeKind))"
+            return L10n.t(
+                "Respaldando · \(friendlyRouteLabel(for: ep.routeKind))",
+                "Backing up · \(friendlyRouteLabel(for: ep.routeKind))",
+            )
         }
-        return "Respaldando..."
+        return L10n.t("Respaldando...", "Backing up...")
     }
 
     // MARK: - Compact Errors Banner
@@ -208,8 +237,12 @@ struct ActivityTabView: View {
                 .foregroundStyle(.red.opacity(0.9))
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(engine.failedCount > 0 ? "\(engine.failedCount) con error" : "Aviso de conexión")
-                    .font(.subheadline.weight(.medium))
+                Text(
+                    engine.failedCount > 0
+                        ? L10n.t("\(engine.failedCount) con error", "\(engine.failedCount) failed")
+                        : L10n.t("Aviso de conexión", "Connection notice"),
+                )
+                .font(.subheadline.weight(.medium))
                 if let error = engine.lastError {
                     Text(error)
                         .font(.caption)
@@ -220,7 +253,7 @@ struct ActivityTabView: View {
 
             Spacer(minLength: 8)
 
-            Button("Reintentar") {
+            Button(L10n.t("Reintentar", "Retry")) {
                 Task { await engine.retryFailedItems() }
             }
             .font(.caption.weight(.semibold))
@@ -236,16 +269,21 @@ struct ActivityTabView: View {
     private var freeSpaceBanner: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("\(uniqueAwaitingPhotoCount) \(uniqueAwaitingPhotoCount == 1 ? "archivo listo" : "archivos listos") en receptor")
-                    .font(.subheadline.weight(.medium))
-                Text("Ya puedes liberar espacio en este iPhone")
+                Text(
+                    L10n.t(
+                        "\(uniqueAwaitingPhotoCount) \(uniqueAwaitingPhotoCount == 1 ? "archivo listo" : "archivos listos") en receptor",
+                        "\(uniqueAwaitingPhotoCount) \(uniqueAwaitingPhotoCount == 1 ? "file ready" : "files ready") on receiver",
+                    ),
+                )
+                .font(.subheadline.weight(.medium))
+                Text(L10n.t("Ya puedes liberar espacio en este iPhone", "You can now free up space on this iPhone"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
 
             Spacer(minLength: 8)
 
-            Button("Liberar") {
+            Button(L10n.t("Liberar", "Free up")) {
                 onRequestManualDelete()
             }
             .font(.caption.weight(.semibold))
@@ -267,7 +305,7 @@ struct ActivityTabView: View {
                         stateFilter = filter
                     }
                 } label: {
-                    Text(filter.rawValue)
+                    Text(filter.title)
                         .font(.caption.weight(isSelected ? .semibold : .regular))
                         .padding(.horizontal, 13)
                         .padding(.vertical, 7)
@@ -303,10 +341,15 @@ struct ActivityTabView: View {
                     Button {
                         displayLimit += 100
                     } label: {
-                        Text("Ver más (\(filteredItems.count - displayLimit))")
-                            .font(.caption.weight(.medium))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 12)
+                        Text(
+                            L10n.t(
+                                "Ver más (\(filteredItems.count - displayLimit))",
+                                "Show more (\(filteredItems.count - displayLimit))",
+                            ),
+                        )
+                        .font(.caption.weight(.medium))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(.blue)
@@ -324,34 +367,38 @@ struct ActivityTabView: View {
                 Image(systemName: "photo.badge.exclamationmark")
                     .font(.title2)
                     .foregroundStyle(.secondary)
-                Text("Permiso de Fotos requerido")
+                Text(L10n.t("Permiso de Fotos requerido", "Photos permission required"))
                     .font(.subheadline.weight(.medium))
-                Text("Autoriza el acceso en Inicio para ver tu actividad.")
+                Text(L10n.t("Autoriza el acceso en Inicio para ver tu actividad.", "Allow access in Home to view your activity."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             } else if engine.isScanning {
                 ProgressView()
-                Text("Buscando fotos y videos...")
+                Text(L10n.t("Buscando fotos y videos...", "Scanning for photos and videos..."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else if engine.items.isEmpty {
                 Image(systemName: "checkmark.circle")
                     .font(.title2)
                     .foregroundStyle(.secondary)
-                Text(engine.hasCompletedScan ? "Todo al día" : "Sin actividad reciente")
-                    .font(.subheadline.weight(.medium))
                 Text(
                     engine.hasCompletedScan
-                        ? "Tus fotos y videos nuevos aparecerán aquí."
-                        : "Desliza hacia abajo para actualizar.",
+                        ? L10n.t("Todo al día", "All caught up")
+                        : L10n.t("Sin actividad reciente", "No recent activity"),
+                )
+                .font(.subheadline.weight(.medium))
+                Text(
+                    engine.hasCompletedScan
+                        ? L10n.t("Tus fotos y videos nuevos aparecerán aquí.", "Your new photos and videos will appear here.")
+                        : L10n.t("Desliza hacia abajo para actualizar.", "Pull down to refresh."),
                 )
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
 
                 if engine.credentials == nil {
-                    Button("Vincular receptor") {
+                    Button(L10n.t("Vincular receptor", "Pair receiver")) {
                         onOpenPairing()
                     }
                     .font(.caption.weight(.semibold))
@@ -359,7 +406,7 @@ struct ActivityTabView: View {
                     .padding(.top, 4)
                 }
             } else {
-                Text("Sin elementos en «\(stateFilter.rawValue)»")
+                Text(L10n.t("Sin elementos en «\(stateFilter.title)»", "No items in \"\(stateFilter.title)\""))
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.secondary)
             }
@@ -414,7 +461,7 @@ struct ActivityTabView: View {
             Spacer(minLength: 8)
 
             if item.state == .failed {
-                Button("Reintentar") {
+                Button(L10n.t("Reintentar", "Retry")) {
                     Task { await engine.retryFailedItems(assetId: item.assetId) }
                 }
                 .font(.caption2.weight(.semibold))
@@ -444,7 +491,7 @@ struct ActivityTabView: View {
             && stem.allSatisfy { $0.isHexDigit || $0 == "-" }
         if isUuidLike || trimmed.isEmpty {
             if item.isLivePhotoVideo { return "Live Photo" }
-            let kind = item.isVideo ? "Video" : "Foto"
+            let kind = item.isVideo ? L10n.t("Video", "Video") : L10n.t("Foto", "Photo")
             return ext.isEmpty ? kind : "\(kind) \(ext)"
         }
         return trimmed
@@ -453,13 +500,13 @@ struct ActivityTabView: View {
     private func shortStateLabel(for item: InventoryItem) -> String {
         switch item.state {
         case .transferring:
-            return "Enviando"
+            return L10n.t("Enviando", "Sending")
         case .discovered, .queued:
-            return "En cola"
+            return L10n.t("En cola", "Queued")
         case .received, .hashVerified, .visibleInMediaStore, .awaitingGooglePhotos, .cloudVerified:
-            return "Respaldado"
+            return L10n.t("Respaldado", "Backed up")
         case .failed:
-            return "Error"
+            return L10n.t("Error", "Failed")
         }
     }
 

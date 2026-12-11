@@ -17,7 +17,7 @@ struct DashboardView: View {
                 onSwitchTab: { selectedTab = $0 },
             )
             .tabItem {
-                Label("Inicio", systemImage: "house.fill")
+                Label(L10n.t("Inicio", "Home"), systemImage: "house.fill")
             }
             .tag(PixelVaultTab.home)
 
@@ -27,7 +27,7 @@ struct DashboardView: View {
                 onOpenPairing: { showPairingSheet = true },
             )
             .tabItem {
-                Label("Actividad", systemImage: "clock.arrow.circlepath")
+                Label(L10n.t("Actividad", "Activity"), systemImage: "clock.arrow.circlepath")
             }
             .badge(engine.pendingCount)
             .tag(PixelVaultTab.activity)
@@ -37,7 +37,7 @@ struct DashboardView: View {
                 onRequestUnpair: { showUnpairConfirm = true },
             )
             .tabItem {
-                Label("Configuración", systemImage: "gearshape.fill")
+                Label(L10n.t("Configuración", "Settings"), systemImage: "gearshape.fill")
             }
             .tag(PixelVaultTab.settings)
         }
@@ -50,32 +50,41 @@ struct DashboardView: View {
             .preferredColorScheme(.dark)
         }
         .alert(
-            "¿Confirmas que ya están en tu galería?",
+            L10n.t("¿Confirmas que ya están en tu galería?", "Confirm they are in your gallery?"),
             isPresented: $showManualDeleteConfirm,
         ) {
+            let awaitingCount = Set(engine.awaitingGooglePhotosItems.map(\.photoLibraryAssetId)).count
             Button(
-                "Eliminar del iPhone (\(Set(engine.awaitingGooglePhotosItems.map(\.photoLibraryAssetId)).count))",
+                L10n.t("Eliminar del iPhone (\(awaitingCount))", "Delete from iPhone (\(awaitingCount))"),
                 role: .destructive,
             ) {
                 let ids = engine.awaitingGooglePhotosItems.map(\.assetId)
                 Task { await engine.deleteVerifiedFromIPhone(assetIds: ids) }
             }
-            Button("Cancelar", role: .cancel) {}
+            Button(L10n.t("Cancelar", "Cancel"), role: .cancel) {}
         } message: {
             Text(
-                "GaleryBridge no puede confirmar automáticamente la subida desde el Pixel hacia la nube de tu galería. Solo bórralos si ya verificaste en tu galería que están respaldados.",
+                L10n.t(
+                    "GaleryBridge no puede confirmar automáticamente la subida desde el Pixel hacia la nube de tu galería. Solo bórralos si ya verificaste en tu galería que están respaldados.",
+                    "GaleryBridge cannot automatically confirm the upload from your Pixel to your cloud gallery. Only delete them if you have already verified they are backed up.",
+                ),
             )
         }
         .alert(
-            "Desvincular este iPhone",
+            L10n.t("Desvincular este iPhone", "Unpair this iPhone"),
             isPresented: $showUnpairConfirm,
         ) {
-            Button("Desvincular", role: .destructive) {
+            Button(L10n.t("Desvincular", "Unpair"), role: .destructive) {
                 engine.unpair()
             }
-            Button("Cancelar", role: .cancel) {}
+            Button(L10n.t("Cancelar", "Cancel"), role: .cancel) {}
         } message: {
-            Text("Se eliminará el token guardado en Keychain y tendrás que ingresar un nuevo código desde el Pixel.")
+            Text(
+                L10n.t(
+                    "Se eliminará el token guardado en Keychain y tendrás que ingresar un nuevo código desde el Pixel.",
+                    "The token saved in Keychain will be removed and you will need to enter a new code from your Pixel.",
+                ),
+            )
         }
     }
 }

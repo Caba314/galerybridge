@@ -9,42 +9,56 @@ struct SettingsTabView: View {
         NavigationStack {
             Form {
                 Section {
-                    Toggle("Respaldo automático al abrir", isOn: $engine.autoSyncEnabled)
-                    Toggle("Originales sin editar (ProRAW / cámara)", isOn: $engine.preferUneditedOriginals)
-                    Toggle("Incluir video de Live Photos (.mov)", isOn: $engine.includeLivePhotoVideos)
-                    Toggle("Liberar espacio al terminar envío", isOn: $engine.autoPromptDeleteAfterSync)
+                    Toggle(L10n.t("Respaldo automático al abrir", "Auto-backup on launch"), isOn: $engine.autoSyncEnabled)
+                    Toggle(L10n.t("Originales sin editar (ProRAW / cámara)", "Unedited originals (ProRAW / camera)"), isOn: $engine.preferUneditedOriginals)
+                    Toggle(L10n.t("Incluir video de Live Photos (.mov)", "Include Live Photos video (.mov)"), isOn: $engine.includeLivePhotoVideos)
+                    Toggle(L10n.t("Liberar espacio al terminar envío", "Free up space after upload"), isOn: $engine.autoPromptDeleteAfterSync)
                 } header: {
-                    Text("Respaldo y calidad")
+                    Text(L10n.t("Respaldo y calidad", "Backup & Quality"))
                 } footer: {
-                    Text("Conserva calidad original sin compresión. Al activar liberar espacio, iOS te pedirá confirmar con un toque al terminar el respaldo (los archivos quedan 30 días en Eliminado recientemente).")
+                    Text(
+                        L10n.t(
+                            "Conserva calidad original sin compresión. Al activar liberar espacio, iOS te pedirá confirmar con un toque al terminar el respaldo (los archivos quedan 30 días en Eliminado recientemente).",
+                            "Preserves original uncompressed quality. When freeing up space is enabled, iOS will ask you to confirm with one tap after backup finishes (files remain in Recently Deleted for 30 days).",
+                        ),
+                    )
                 }
 
                 Section {
-                    Toggle("Usar datos móviles (4G/5G)", isOn: $engine.allowCellularSync)
+                    Toggle(L10n.t("Usar datos móviles (4G/5G)", "Use cellular data (4G/5G)"), isOn: $engine.allowCellularSync)
 
                     NavigationLink {
                         ConnectionSettingsView(engine: engine)
                     } label: {
-                        LabeledContent("Conexión y acceso remoto") {
+                        LabeledContent(L10n.t("Conexión y acceso remoto", "Connection & remote access")) {
                             Text(routeSummaryText)
                                 .foregroundStyle(engine.activeEndpoint != nil ? Color.green : Color.secondary)
                         }
                     }
                 } header: {
-                    Text("Red y conectividad")
+                    Text(L10n.t("Red y conectividad", "Network & Connectivity"))
                 } footer: {
-                    Text("En casa usa Wi-Fi local automáticamente. Fuera de casa continúa por Relay E2EE cifrado de extremo a extremo sin VPN ni apps adicionales.")
+                    Text(
+                        L10n.t(
+                            "En casa usa Wi-Fi local automáticamente. Fuera de casa continúa por Relay E2EE cifrado de extremo a extremo sin VPN ni apps adicionales.",
+                            "Uses local Wi-Fi automatically at home. Away from home, continues over end-to-end encrypted E2EE Relay with no VPN or extra apps.",
+                        ),
+                    )
                 }
 
                 Section {
-                    LabeledContent("Plan actual") {
-                        Text(isProPlanActive ? "Pro · Relay 24/7" : "Gratuito · Wi-Fi local")
-                            .foregroundStyle(isProPlanActive ? Color.green : Color.secondary)
+                    LabeledContent(L10n.t("Plan actual", "Current plan")) {
+                        Text(
+                            isProPlanActive
+                                ? L10n.t("Pro · Relay 24/7", "Pro · 24/7 Relay")
+                                : L10n.t("Gratuito · Wi-Fi local", "Free · Local Wi-Fi"),
+                        )
+                        .foregroundStyle(isProPlanActive ? Color.green : Color.secondary)
                     }
                     if !isProPlanActive, let plansURL = URL(string: "https://caba314.github.io/galerybridge/#planes") {
                         Link(destination: plansURL) {
                             HStack {
-                                Text("Obtener GaleryBridge Pro ($1.49/mes)")
+                                Text(L10n.t("Obtener GaleryBridge Pro ($1.49/mes)", "Get GaleryBridge Pro ($1.49/mo)"))
                                 Spacer()
                                 Image(systemName: "arrow.up.right")
                                     .font(.caption.weight(.semibold))
@@ -53,18 +67,26 @@ struct SettingsTabView: View {
                         }
                     }
                 } header: {
-                    Text("Plan y suscripción")
+                    Text(L10n.t("Plan y suscripción", "Plan & Subscription"))
                 } footer: {
-                    Text(isProPlanActive
-                         ? "Respaldo remoto E2EE 24/7 y experiencia libre de anuncios activos."
-                         : "Wi-Fi local es gratis e ilimitado. Activa Pro en tu dispositivo receptor con tu código GB-XXXX para respaldar desde cualquier lugar.")
+                    Text(
+                        isProPlanActive
+                            ? L10n.t(
+                                "Respaldo remoto E2EE 24/7 y experiencia libre de anuncios activos.",
+                                "24/7 E2EE remote backup and ad-free experience active.",
+                            )
+                            : L10n.t(
+                                "Wi-Fi local es gratis e ilimitado. Activa Pro en tu dispositivo receptor con tu código GB-XXXX para respaldar desde cualquier lugar.",
+                                "Local Wi-Fi is free and unlimited. Activate Pro on your receiver device with your GB-XXXX code to back up from anywhere.",
+                            ),
+                    )
                 }
 
                 Section {
                     NavigationLink {
                         LinkedDevicesView(engine: engine, onRequestUnpair: onRequestUnpair)
                     } label: {
-                        LabeledContent("Dispositivos vinculados") {
+                        LabeledContent(L10n.t("Dispositivos vinculados", "Linked devices")) {
                             Text(pairedPixelSummary)
                                 .foregroundStyle(engine.credentials != nil ? Color.primary : Color.orange)
                         }
@@ -73,22 +95,26 @@ struct SettingsTabView: View {
                     NavigationLink {
                         TlsSecurityView(engine: engine)
                     } label: {
-                        LabeledContent("Certificados y seguridad TLS") {
-                            Text(engine.credentials != nil ? "SHA-256 fijado" : "Sin configurar")
-                                .foregroundStyle(engine.credentials != nil ? Color.green : Color.secondary)
+                        LabeledContent(L10n.t("Certificados y seguridad TLS", "Certificates & TLS security")) {
+                            Text(
+                                engine.credentials != nil
+                                    ? L10n.t("SHA-256 fijado", "SHA-256 pinned")
+                                    : L10n.t("Sin configurar", "Not configured"),
+                            )
+                            .foregroundStyle(engine.credentials != nil ? Color.green : Color.secondary)
                         }
                     }
 
-                    NavigationLink("Privacidad y licencias") {
+                    NavigationLink(L10n.t("Privacidad y licencias", "Privacy & Licenses")) {
                         LegalAndLicensesView()
                     }
                 } header: {
-                    Text("Dispositivos y seguridad")
+                    Text(L10n.t("Dispositivos y seguridad", "Devices & Security"))
                 }
             }
             .scrollContentBackground(.hidden)
             .background(Color.black.ignoresSafeArea())
-            .navigationTitle("Configuración")
+            .navigationTitle(L10n.t("Configuración", "Settings"))
         }
     }
 
@@ -99,22 +125,24 @@ struct SettingsTabView: View {
     }
 
     private var pairedPixelSummary: String {
-        guard let creds = engine.credentials else { return "Sin vincular" }
-        return creds.pixelAlias?.isEmpty == false ? creds.pixelAlias! : "Receptor vinculado"
+        guard let creds = engine.credentials else { return L10n.t("Sin vincular", "Not paired") }
+        return creds.pixelAlias?.isEmpty == false ? creds.pixelAlias! : L10n.t("Receptor vinculado", "Paired receiver")
     }
 
     private var routeSummaryText: String {
         if let ep = engine.activeEndpoint {
             return friendlyRouteLabel(for: ep.routeKind)
         }
-        guard let creds = engine.credentials else { return "No configurado" }
+        guard let creds = engine.credentials else { return L10n.t("No configurado", "Not configured") }
         if let relay = creds.relayBaseUrl, !relay.isEmpty {
-            return "Automático (Relay E2EE)"
+            return L10n.t("Automático (Relay E2EE)", "Automatic (E2EE Relay)")
         }
         if !creds.remoteHost.isEmpty {
-            return "Red remota configurada"
+            return L10n.t("Red remota configurada", "Remote network configured")
         }
-        return creds.lastKnownLanHost != nil ? "Solo Wi-Fi local" : "Automático"
+        return creds.lastKnownLanHost != nil
+            ? L10n.t("Solo Wi-Fi local", "Local Wi-Fi only")
+            : L10n.t("Automático", "Automatic")
     }
 }
 
@@ -143,56 +171,68 @@ private struct ConnectionSettingsView: View {
 
     private var saveDisabledReason: String? {
         guard let creds = engine.credentials else {
-            return "Vincula primero un dispositivo receptor para guardar rutas remotas."
+            return L10n.t(
+                "Vincula primero un dispositivo receptor para guardar rutas remotas.",
+                "Pair a receiver device first to save remote routes.",
+            )
         }
         if !(1...65535).contains(parsedRemotePort) {
-            return "El puerto red remota debe estar entre 1 y 65535."
+            return L10n.t(
+                "El puerto red remota debe estar entre 1 y 65535.",
+                "Remote network port must be between 1 and 65535.",
+            )
         }
         if cleanRemoteHost == creds.remoteHost && parsedRemotePort == creds.remotePort {
-            return "Sin cambios pendientes por guardar."
+            return L10n.t("Sin cambios pendientes por guardar.", "No pending changes to save.")
         }
         return nil
     }
 
     private var checkDisabledReason: String? {
         if engine.credentials == nil {
-            return "Vincula un dispositivo receptor para probar la conexión."
+            return L10n.t(
+                "Vincula un dispositivo receptor para probar la conexión.",
+                "Pair a receiver device to test the connection.",
+            )
         }
         if engine.isSyncing {
-            return "Hay una transferencia activa en este momento."
+            return L10n.t("Hay una transferencia activa en este momento.", "A transfer is currently in progress.")
         }
         if !engine.allowCellularSync && !engine.isOnLocalInterface {
-            return "Estás en datos móviles con respaldo celular desactivado."
+            return L10n.t(
+                "Estás en datos móviles con respaldo celular desactivado.",
+                "You're on cellular data with cellular backup disabled.",
+            )
         }
         return nil
     }
 
     var body: some View {
         Form {
-            Section("Estado actual") {
-                LabeledContent("Interfaz de red") {
-                    Text(engine.isOnLocalInterface ? "Wi-Fi local" : "Datos móviles")
+            Section(L10n.t("Estado actual", "Current status")) {
+                LabeledContent(L10n.t("Interfaz de red", "Network interface")) {
+                    Text(engine.isOnLocalInterface ? L10n.t("Wi-Fi local", "Local Wi-Fi") : L10n.t("Datos móviles", "Cellular data"))
                 }
 
-                LabeledContent("Ruta activa") {
+                LabeledContent(L10n.t("Ruta activa", "Active route")) {
                     if let ep = engine.activeEndpoint {
                         Text(friendlyRouteLabel(for: ep.routeKind))
                             .foregroundStyle(.green)
                     } else {
-                        Text("Automática")
+                        Text(L10n.t("Automática", "Automatic"))
                             .foregroundStyle(.secondary)
                     }
                 }
 
-                LabeledContent("Acceso remoto (4G/5G)") {
+                LabeledContent(L10n.t("Acceso remoto (4G/5G)", "Remote access (4G/5G)")) {
                     if let relay = engine.credentials?.relayBaseUrl, !relay.isEmpty {
-                        Text("Relay E2EE activo")
+                        Text(L10n.t("Relay E2EE activo", "E2EE Relay active"))
                             .foregroundStyle(.green)
                     } else if let host = engine.credentials?.remoteHost, !host.isEmpty {
                         Text("Tailscale")
                             .foregroundStyle(.cyan)
                     } else {
-                        Text("Solo Wi-Fi local")
+                        Text(L10n.t("Solo Wi-Fi local", "Local Wi-Fi only"))
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -205,7 +245,11 @@ private struct ConnectionSettingsView: View {
                             ProgressView()
                                 .padding(.trailing, 4)
                         }
-                        Text(engine.isCheckingConnection ? "Comprobando..." : "Comprobar conexión ahora")
+                        Text(
+                            engine.isCheckingConnection
+                                ? L10n.t("Comprobando...", "Checking...")
+                                : L10n.t("Comprobar conexión ahora", "Check connection now"),
+                        )
                     }
                 }
                 .disabled(engine.isCheckingConnection || checkDisabledReason != nil)
@@ -218,36 +262,44 @@ private struct ConnectionSettingsView: View {
             }
 
             Section {
-                LabeledContent("Descubrimiento Wi-Fi") {
+                LabeledContent(L10n.t("Descubrimiento Wi-Fi", "Wi-Fi discovery")) {
                     let count = engine.discovery.discoveredPixels.count
                     if count > 0 {
-                        Text("\(count) Receptor detectado")
+                        Text(L10n.t("\(count) Receptor detectado", "\(count) receiver detected"))
                             .foregroundStyle(.green)
                     } else if engine.discovery.isSearching {
-                        Text("Buscando...")
+                        Text(L10n.t("Buscando...", "Searching..."))
                             .foregroundStyle(.secondary)
                     } else {
-                        Text("En espera")
+                        Text(L10n.t("En espera", "Idle"))
                             .foregroundStyle(.secondary)
                     }
                 }
 
-                Button("Buscar receptor en Wi-Fi") {
+                Button(L10n.t("Buscar receptor en Wi-Fi", "Search for receiver on Wi-Fi")) {
                     engine.discovery.restart()
                 }
             } header: {
-                Text("Red local (Wi-Fi)")
+                Text(L10n.t("Red local (Wi-Fi)", "Local network (Wi-Fi)"))
             } footer: {
-                Text("GaleryBridge elige automáticamente la ruta más rápida: Wi-Fi local en casa, o Relay E2EE (cifrado AES-256-GCM) fuera de casa.")
+                Text(
+                    L10n.t(
+                        "GaleryBridge elige automáticamente la ruta más rápida: Wi-Fi local en casa, o Relay E2EE (cifrado AES-256-GCM) fuera de casa.",
+                        "GaleryBridge automatically picks the fastest route: local Wi-Fi at home, or E2EE Relay (AES-256-GCM encrypted) away from home.",
+                    ),
+                )
             }
 
             Section {
-                DisclosureGroup("Red remota (VPN) y servidor Relay propio", isExpanded: $showAdvancedOptions) {
+                DisclosureGroup(
+                    L10n.t("Red remota (VPN) y servidor Relay propio", "Remote network (VPN) & custom Relay server"),
+                    isExpanded: $showAdvancedOptions,
+                ) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Servidor Relay E2EE personalizado")
+                        Text(L10n.t("Servidor Relay E2EE personalizado", "Custom E2EE Relay server"))
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
-                        TextField("https://relay.tudominio.me", text: $relayUrlInput)
+                        TextField("https://relay.yourdomain.me", text: $relayUrlInput)
                             .keyboardType(.URL)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
@@ -263,10 +315,10 @@ private struct ConnectionSettingsView: View {
                         }
                     } label: {
                         HStack {
-                            Text("Guardar servidor Relay")
+                            Text(L10n.t("Guardar servidor Relay", "Save Relay server"))
                             Spacer()
                             if savedRelayFeedback {
-                                Label("Guardado", systemImage: "checkmark.circle.fill")
+                                Label(L10n.t("Guardado", "Saved"), systemImage: "checkmark.circle.fill")
                                     .font(.caption)
                                     .foregroundStyle(.green)
                             }
@@ -275,14 +327,14 @@ private struct ConnectionSettingsView: View {
                     .disabled(engine.credentials == nil || cleanRelayUrl == (engine.credentials?.relayBaseUrl ?? ""))
 
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Red remota / VPN (opcional)")
+                        Text(L10n.t("Red remota / VPN (opcional)", "Remote network / VPN (optional)"))
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
-                        TextField("IP o hostname remoto del receptor", text: $remoteHostInput)
+                        TextField(L10n.t("IP o hostname remoto del receptor", "Receiver remote IP or hostname"), text: $remoteHostInput)
                             .keyboardType(.asciiCapable)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
-                        TextField("Puerto remoto (8443)", text: $remotePortInput)
+                        TextField(L10n.t("Puerto remoto (8443)", "Remote port (8443)"), text: $remotePortInput)
                             .keyboardType(.numberPad)
                     }
                     .padding(.vertical, 4)
@@ -299,10 +351,10 @@ private struct ConnectionSettingsView: View {
                         }
                     } label: {
                         HStack {
-                            Text("Guardar ruta remota")
+                            Text(L10n.t("Guardar ruta remota", "Save remote route"))
                             Spacer()
                             if savedFeedback {
-                                Label("Guardado", systemImage: "checkmark.circle.fill")
+                                Label(L10n.t("Guardado", "Saved"), systemImage: "checkmark.circle.fill")
                                     .font(.caption)
                                     .foregroundStyle(.green)
                             }
@@ -316,19 +368,24 @@ private struct ConnectionSettingsView: View {
                             .foregroundStyle(.secondary)
                     }
 
-                    NavigationLink("IP y puerto manual") {
+                    NavigationLink(L10n.t("IP y puerto manual", "Manual IP & port")) {
                         AdvancedNetworkView(engine: engine)
                     }
                 }
             } header: {
-                Text("Conexión avanzada (opcional)")
+                Text(L10n.t("Conexión avanzada (opcional)", "Advanced connection (optional)"))
             } footer: {
-                Text("Solo necesario si prefieres usar tu propia red Tailscale o alojar tu propio servidor Relay.")
+                Text(
+                    L10n.t(
+                        "Solo necesario si prefieres usar tu propia red Tailscale o alojar tu propio servidor Relay.",
+                        "Only needed if you prefer using your own Tailscale network or self-hosting a Relay server.",
+                    ),
+                )
             }
         }
         .scrollContentBackground(.hidden)
         .background(Color.black.ignoresSafeArea())
-        .navigationTitle("Local y remoto")
+        .navigationTitle(L10n.t("Local y remoto", "Local & Remote"))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             loadCredentials()
@@ -373,20 +430,32 @@ private struct AdvancedNetworkView: View {
 
     private var saveDisabledReason: String? {
         guard let creds = engine.credentials else {
-            return "No hay un dispositivo receptor vinculado. Para emparejar usando IP manual, entra a Dispositivos vinculados."
+            return L10n.t(
+                "No hay un dispositivo receptor vinculado. Para emparejar usando IP manual, entra a Dispositivos vinculados.",
+                "No receiver device is paired. To pair using a manual IP, open Linked devices.",
+            )
         }
         if !cleanLanHost.isEmpty && !(1...65535).contains(parsedLanPort) {
-            return "El puerto LAN debe estar entre 1 y 65535."
+            return L10n.t(
+                "El puerto LAN debe estar entre 1 y 65535.",
+                "LAN port must be between 1 and 65535.",
+            )
         }
         if !cleanRemoteHost.isEmpty && !(1...65535).contains(parsedRemotePort) {
-            return "El puerto red remota debe estar entre 1 y 65535."
+            return L10n.t(
+                "El puerto red remota debe estar entre 1 y 65535.",
+                "Remote network port must be between 1 and 65535.",
+            )
         }
         let existingLanHost = creds.lastKnownLanHost ?? ""
         let existingLanPort = creds.lastKnownLanPort ?? 8443
         let sameLan = cleanLanHost == existingLanHost && (cleanLanHost.isEmpty || parsedLanPort == existingLanPort)
         let sameRemote = cleanRemoteHost == creds.remoteHost && (cleanRemoteHost.isEmpty || parsedRemotePort == creds.remotePort)
         if sameLan && sameRemote {
-            return "No hay cambios respecto a la configuración guardada."
+            return L10n.t(
+                "No hay cambios respecto a la configuración guardada.",
+                "No changes compared to the saved configuration.",
+            )
         }
         return nil
     }
@@ -395,48 +464,58 @@ private struct AdvancedNetworkView: View {
         Form {
             if engine.credentials == nil {
                 Section {
-                    Text("Aún no hay un dispositivo receptor vinculado. Si necesitas ingresar IP y puerto manualmente durante el emparejamiento, usa la vista de vinculación.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    NavigationLink("Ir a Vincular receptor") {
+                    Text(
+                        L10n.t(
+                            "Aún no hay un dispositivo receptor vinculado. Si necesitas ingresar IP y puerto manualmente durante el emparejamiento, usa la vista de vinculación.",
+                            "No receiver device is paired yet. If you need to enter an IP and port manually while pairing, use the pairing screen.",
+                        ),
+                    )
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    NavigationLink(L10n.t("Ir a Vincular receptor", "Go to Pair Receiver")) {
                         PairingView(engine: engine)
                     }
                 }
             } else {
                 Section {
-                    LabeledContent("Host LAN de respaldo") {
-                        TextField("Opcional (ej. 192.168.1.68)", text: $lanHostInput)
+                    LabeledContent(L10n.t("Host LAN de respaldo", "Fallback LAN host")) {
+                        TextField(L10n.t("Opcional (ej. 192.168.1.68)", "Optional (e.g. 192.168.1.68)"), text: $lanHostInput)
                             .multilineTextAlignment(.trailing)
                             .keyboardType(.asciiCapable)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                     }
-                    LabeledContent("Puerto LAN") {
+                    LabeledContent(L10n.t("Puerto LAN", "LAN port")) {
                         TextField("8443", text: $lanPortInput)
                             .multilineTextAlignment(.trailing)
                             .keyboardType(.numberPad)
                     }
                 } header: {
-                    Text("Endpoint LAN manual")
+                    Text(L10n.t("Endpoint LAN manual", "Manual LAN endpoint"))
                 } footer: {
-                    Text("Se usa como respaldo si el descubrimiento mDNS/Bonjour está bloqueado en el router.")
+                    Text(
+                        L10n.t(
+                            "Se usa como respaldo si el descubrimiento mDNS/Bonjour está bloqueado en el router.",
+                            "Used as a fallback if mDNS/Bonjour discovery is blocked by your router.",
+                        ),
+                    )
                 }
 
                 Section {
-                    LabeledContent("Host remoto red remota") {
-                        TextField("100.x.x.x o .ts.net", text: $remoteHostInput)
+                    LabeledContent(L10n.t("Host remoto red remota", "Remote network host")) {
+                        TextField(L10n.t("100.x.x.x o .ts.net", "100.x.x.x or .ts.net"), text: $remoteHostInput)
                             .multilineTextAlignment(.trailing)
                             .keyboardType(.asciiCapable)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                     }
-                    LabeledContent("Puerto remoto") {
+                    LabeledContent(L10n.t("Puerto remoto", "Remote port")) {
                         TextField("8443", text: $remotePortInput)
                             .multilineTextAlignment(.trailing)
                             .keyboardType(.numberPad)
                     }
                 } header: {
-                    Text("Endpoint Tailscale")
+                    Text(L10n.t("Endpoint Tailscale", "Tailscale endpoint"))
                 }
 
                 Section {
@@ -454,10 +533,10 @@ private struct AdvancedNetworkView: View {
                         }
                     } label: {
                         HStack {
-                            Text("Guardar configuración avanzada")
+                            Text(L10n.t("Guardar configuración avanzada", "Save advanced settings"))
                             Spacer()
                             if savedConfirmation {
-                                Label("Guardado", systemImage: "checkmark.circle.fill")
+                                Label(L10n.t("Guardado", "Saved"), systemImage: "checkmark.circle.fill")
                                     .font(.caption)
                                     .foregroundStyle(.green)
                             }
@@ -475,7 +554,7 @@ private struct AdvancedNetworkView: View {
         }
         .scrollContentBackground(.hidden)
         .background(Color.black.ignoresSafeArea())
-        .navigationTitle("IP y puerto avanzados")
+        .navigationTitle(L10n.t("IP y puerto avanzados", "Advanced IP & Port"))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             loadCredentials()
@@ -502,31 +581,31 @@ private struct LinkedDevicesView: View {
     var body: some View {
         if let creds = engine.credentials {
             Form {
-                Section("Receptor vinculado") {
+                Section(L10n.t("Receptor vinculado", "Paired receiver")) {
                     if let alias = creds.pixelAlias, !alias.isEmpty {
-                        LabeledContent("Nombre / Alias", value: alias)
+                        LabeledContent(L10n.t("Nombre / Alias", "Name / Alias"), value: alias)
                     }
-                    LabeledContent("ID del receptor") {
+                    LabeledContent(L10n.t("ID del receptor", "Receiver ID")) {
                         Text(creds.pixelId)
                             .font(.caption.monospaced())
                             .foregroundStyle(.secondary)
                     }
                     if let free = engine.pixelFreeBytes {
-                        LabeledContent("Espacio disponible", value: formatByteCount(free))
+                        LabeledContent(L10n.t("Espacio disponible", "Available space"), value: formatByteCount(free))
                     }
                     if let ep = engine.activeEndpoint {
-                        LabeledContent("Ruta activa", value: "\(friendlyRouteLabel(for: ep.routeKind)) · \(ep.host)")
+                        LabeledContent(L10n.t("Ruta activa", "Active route"), value: "\(friendlyRouteLabel(for: ep.routeKind)) · \(ep.host)")
                     }
                 }
 
-                Section("Este iPhone en el receptor") {
+                Section(L10n.t("Este iPhone en el receptor", "This iPhone on the receiver")) {
                     if let deviceName = creds.deviceName, !deviceName.isEmpty {
-                        LabeledContent("Nombre asignado", value: deviceName)
+                        LabeledContent(L10n.t("Nombre asignado", "Assigned name"), value: deviceName)
                     }
                     if let folder = creds.deviceFolderName, !folder.isEmpty {
-                        LabeledContent("Carpeta destino", value: "Pictures/GaleryBridge/\(folder)")
+                        LabeledContent(L10n.t("Carpeta destino", "Destination folder"), value: "Pictures/GaleryBridge/\(folder)")
                     }
-                    LabeledContent("ID de dispositivo") {
+                    LabeledContent(L10n.t("ID de dispositivo", "Device ID")) {
                         Text(creds.deviceId)
                             .font(.caption.monospaced())
                             .foregroundStyle(.secondary)
@@ -541,7 +620,11 @@ private struct LinkedDevicesView: View {
                             if engine.isCheckingConnection {
                                 ProgressView().padding(.trailing, 4)
                             }
-                            Text(engine.isCheckingConnection ? "Comprobando..." : "Comprobar conexión")
+                            Text(
+                                engine.isCheckingConnection
+                                    ? L10n.t("Comprobando...", "Checking...")
+                                    : L10n.t("Comprobar conexión", "Check connection"),
+                            )
                         }
                     }
                     .disabled(engine.isCheckingConnection || checkDisabledReason != nil)
@@ -552,16 +635,21 @@ private struct LinkedDevicesView: View {
                             .foregroundStyle(.secondary)
                     }
 
-                    Button("Desvincular este iPhone", role: .destructive) {
+                    Button(L10n.t("Desvincular este iPhone", "Unpair this iPhone"), role: .destructive) {
                         onRequestUnpair()
                     }
                 } footer: {
-                    Text("Al desvincular se borran las credenciales de Keychain. Los respaldos ya guardados en el receptor se mantienen intactos.")
+                    Text(
+                        L10n.t(
+                            "Al desvincular se borran las credenciales de Keychain. Los respaldos ya guardados en el receptor se mantienen intactos.",
+                            "Unpairing removes credentials from Keychain. Backups already saved on your receiver remain intact.",
+                        ),
+                    )
                 }
             }
             .scrollContentBackground(.hidden)
             .background(Color.black.ignoresSafeArea())
-            .navigationTitle("Dispositivos vinculados")
+            .navigationTitle(L10n.t("Dispositivos vinculados", "Linked Devices"))
             .navigationBarTitleDisplayMode(.inline)
         } else {
             PairingView(engine: engine)
@@ -570,10 +658,16 @@ private struct LinkedDevicesView: View {
 
     private var checkDisabledReason: String? {
         if engine.isSyncing {
-            return "Comprobación no disponible durante una transferencia activa."
+            return L10n.t(
+                "Comprobación no disponible durante una transferencia activa.",
+                "Connection check unavailable during an active transfer.",
+            )
         }
         if !engine.allowCellularSync && !engine.isOnLocalInterface {
-            return "En datos móviles con respaldo celular desactivado."
+            return L10n.t(
+                "En datos móviles con respaldo celular desactivado.",
+                "On cellular data with cellular backup disabled.",
+            )
         }
         return nil
     }
@@ -590,7 +684,7 @@ private struct TlsSecurityView: View {
             if let creds = engine.credentials {
                 Section {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Huella SHA-256 del certificado fijado")
+                        Text(L10n.t("Huella SHA-256 del certificado fijado", "Pinned certificate SHA-256 fingerprint"))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         Text(creds.tlsFingerprintHex)
@@ -608,10 +702,10 @@ private struct TlsSecurityView: View {
                         }
                     } label: {
                         HStack {
-                            Label("Copiar huella SHA-256", systemImage: "doc.on.doc")
+                            Label(L10n.t("Copiar huella SHA-256", "Copy SHA-256 fingerprint"), systemImage: "doc.on.doc")
                             Spacer()
                             if copiedFingerprint {
-                                Text("Copiado")
+                                Text(L10n.t("Copiado", "Copied"))
                                     .font(.caption)
                                     .foregroundStyle(.green)
                             }
@@ -620,27 +714,37 @@ private struct TlsSecurityView: View {
                 } header: {
                     Text("Certificate Pinning (TLS)")
                 } footer: {
-                    Text("Cada conexión HTTPS por Wi-Fi o red remota verifica exactamente esta huella del certificado EC P-256 del receptor antes de transmitir fotos o tokens.")
+                    Text(
+                        L10n.t(
+                            "Cada conexión HTTPS por Wi-Fi o red remota verifica exactamente esta huella del certificado EC P-256 del receptor antes de transmitir fotos o tokens.",
+                            "Every HTTPS connection over Wi-Fi or remote network verifies this exact EC P-256 certificate fingerprint on the receiver before transmitting photos or tokens.",
+                        ),
+                    )
                 }
 
-                Section("Almacenamiento e integridad") {
-                    LabeledContent("Credenciales", value: "Keychain protegido")
-                    LabeledContent("Verificación de archivos", value: "SHA-256 extremo a extremo")
-                    LabeledContent("Token activo", value: "Bearer vinculado")
+                Section(L10n.t("Almacenamiento e integridad", "Storage & integrity")) {
+                    LabeledContent(L10n.t("Credenciales", "Credentials"), value: L10n.t("Keychain protegido", "Protected Keychain"))
+                    LabeledContent(L10n.t("Verificación de archivos", "File verification"), value: L10n.t("SHA-256 extremo a extremo", "End-to-end SHA-256"))
+                    LabeledContent(L10n.t("Token activo", "Active token"), value: L10n.t("Bearer vinculado", "Paired Bearer"))
                 }
             } else {
                 Section {
-                    Label("Sin certificado fijado todavía", systemImage: "lock.slash")
+                    Label(L10n.t("Sin certificado fijado todavía", "No certificate pinned yet"), systemImage: "lock.slash")
                         .foregroundStyle(.orange)
-                    Text("Durante el primer emparejamiento mediante el código de 6 dígitos, GaleryBridge lee y fija la huella SHA-256 del certificado TLS del receptor dentro del Keychain del iPhone.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Text(
+                        L10n.t(
+                            "Durante el primer emparejamiento mediante el código de 6 dígitos, GaleryBridge lee y fija la huella SHA-256 del certificado TLS del receptor dentro del Keychain del iPhone.",
+                            "During initial pairing using the 6-digit code, GaleryBridge reads and pins the receiver's TLS certificate SHA-256 fingerprint in your iPhone's Keychain.",
+                        ),
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 }
             }
         }
         .scrollContentBackground(.hidden)
         .background(Color.black.ignoresSafeArea())
-        .navigationTitle("Seguridad TLS")
+        .navigationTitle(L10n.t("Seguridad TLS", "TLS Security"))
         .navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -650,19 +754,29 @@ private struct TlsSecurityView: View {
 private struct LegalAndLicensesView: View {
     var body: some View {
         Form {
-            Section("Privacidad (Zero-Knowledge)") {
-                Text("GaleryBridge no recopila, analiza ni almacena tus fotos o videos. En Wi-Fi local la transferencia es directa; de forma remota cada fragmento se cifra con AES-256-GCM de extremo a extremo antes de salir de este dispositivo.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+            Section(L10n.t("Privacidad (Zero-Knowledge)", "Privacy (Zero-Knowledge)")) {
+                Text(
+                    L10n.t(
+                        "GaleryBridge no recopila, analiza ni almacena tus fotos o videos. En Wi-Fi local la transferencia es directa; de forma remota cada fragmento se cifra con AES-256-GCM de extremo a extremo antes de salir de este dispositivo.",
+                        "GaleryBridge does not collect, analyze, or store your photos or videos. Over local Wi-Fi transfers are direct; remotely, every chunk is end-to-end encrypted with AES-256-GCM before leaving this device.",
+                    ),
+                )
+                .font(.footnote)
+                .foregroundStyle(.secondary)
             }
 
-            Section("Independencia y uso") {
-                Text("GaleryBridge es una herramienta independiente para transferir y respaldar archivos entre tus propios dispositivos. No está afiliada ni patrocinada por Apple Inc., Google LLC ni terceros.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+            Section(L10n.t("Independencia y uso", "Independence & usage")) {
+                Text(
+                    L10n.t(
+                        "GaleryBridge es una herramienta independiente para transferir y respaldar archivos entre tus propios dispositivos. No está afiliada ni patrocinada por Apple Inc., Google LLC ni terceros.",
+                        "GaleryBridge is an independent tool for transferring and backing up files between your own devices. It is not affiliated with or sponsored by Apple Inc., Google LLC, or any third party.",
+                    ),
+                )
+                .font(.footnote)
+                .foregroundStyle(.secondary)
             }
 
-            Section("Licencias Open Source") {
+            Section(L10n.t("Licencias Open Source", "Open Source Licenses")) {
                 LabeledContent("OkHttp", value: "Apache 2.0")
                 LabeledContent("ZXing Core", value: "Apache 2.0")
                 LabeledContent("gorilla/websocket", value: "BSD-2-Clause")
@@ -671,7 +785,7 @@ private struct LegalAndLicensesView: View {
         }
         .scrollContentBackground(.hidden)
         .background(Color.black.ignoresSafeArea())
-        .navigationTitle("Privacidad y licencias")
+        .navigationTitle(L10n.t("Privacidad y licencias", "Privacy & Licenses"))
         .navigationBarTitleDisplayMode(.inline)
     }
 }

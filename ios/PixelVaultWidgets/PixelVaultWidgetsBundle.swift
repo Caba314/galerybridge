@@ -32,7 +32,7 @@ struct PixelVaultWidgetProvider: TimelineProvider {
             completedCount: 0,
             lastFilename: nil,
             isSyncing: false,
-            statusText: "Toca para respaldar tu galería"
+            statusText: L10n.t("Toca para respaldar tu galería", "Tap to back up your gallery")
         )
         let entry = PixelVaultWidgetEntry(date: Date(), snapshot: snap)
         let refreshDate = Calendar.current.date(byAdding: .minute, value: 15, to: Date()) ?? Date().addingTimeInterval(900)
@@ -63,8 +63,13 @@ struct PixelVaultQuickBackupWidget: Widget {
                     }
                 }
         }
-        .configurationDisplayName("Respaldar galería")
-        .description("Inicia la copia hacia tu dispositivo receptor y abre la Live Activity con los archivos que se están subiendo.")
+        .configurationDisplayName(L10n.t("Respaldar galería", "Back up gallery"))
+        .description(
+            L10n.t(
+                "Inicia la copia hacia tu dispositivo receptor y abre la Live Activity con los archivos que se están subiendo.",
+                "Starts backup to your receiver device and opens a Live Activity with the files being uploaded."
+            )
+        )
         .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryCircular])
     }
 }
@@ -95,15 +100,23 @@ private struct PixelVaultQuickBackupWidgetView: View {
                 Image(systemName: "photo.on.rectangle.angled")
                     .font(.title3.weight(.semibold))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Respaldar galería")
+                    Text(L10n.t("Respaldar galería", "Back up gallery"))
                         .font(.caption.weight(.bold))
                         .lineLimit(1)
-                    Text(entry.snapshot.pendingCount > 0
-                         ? "\(entry.snapshot.pendingCount) pendientes • \(entry.snapshot.completedCount) listos"
-                         : "\(entry.snapshot.completedCount) sincronizados")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                    Text(
+                        entry.snapshot.pendingCount > 0
+                            ? L10n.t(
+                                "\(entry.snapshot.pendingCount) pendientes • \(entry.snapshot.completedCount) listos",
+                                "\(entry.snapshot.pendingCount) pending • \(entry.snapshot.completedCount) done"
+                            )
+                            : L10n.t(
+                                "\(entry.snapshot.completedCount) sincronizados",
+                                "\(entry.snapshot.completedCount) synced"
+                            )
+                    )
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
                 }
                 Spacer(minLength: 0)
             }
@@ -123,14 +136,21 @@ private struct PixelVaultQuickBackupWidgetView: View {
                 Spacer(minLength: 2)
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(entry.snapshot.pendingCount > 0 ? "\(entry.snapshot.pendingCount) pendientes" : "Al día")
-                        .font(.headline.weight(.bold))
-                        .foregroundStyle(isAccentedGlass ? AnyShapeStyle(.primary) : AnyShapeStyle(.white))
-                        .lineLimit(1)
-                    Text(entry.snapshot.lastFilename ?? "\(entry.snapshot.completedCount) en receptor")
-                        .font(.caption2)
-                        .foregroundStyle(isAccentedGlass ? AnyShapeStyle(.secondary) : AnyShapeStyle(.white.opacity(0.7)))
-                        .lineLimit(1)
+                    Text(
+                        entry.snapshot.pendingCount > 0
+                            ? L10n.t("\(entry.snapshot.pendingCount) pendientes", "\(entry.snapshot.pendingCount) pending")
+                            : L10n.t("Al día", "Up to date")
+                    )
+                    .font(.headline.weight(.bold))
+                    .foregroundStyle(isAccentedGlass ? AnyShapeStyle(.primary) : AnyShapeStyle(.white))
+                    .lineLimit(1)
+                    Text(
+                        entry.snapshot.lastFilename
+                            ?? L10n.t("\(entry.snapshot.completedCount) en receptor", "\(entry.snapshot.completedCount) on receiver")
+                    )
+                    .font(.caption2)
+                    .foregroundStyle(isAccentedGlass ? AnyShapeStyle(.secondary) : AnyShapeStyle(.white.opacity(0.7)))
+                    .lineLimit(1)
                 }
 
                 sendButton(compact: true)
@@ -152,8 +172,8 @@ private struct PixelVaultQuickBackupWidgetView: View {
                     Spacer(minLength: 4)
 
                     HStack(spacing: 6) {
-                        statPill(label: "Pend.", value: "\(entry.snapshot.pendingCount)", tint: .cyan)
-                        statPill(label: "Listos", value: "\(entry.snapshot.completedCount)", tint: .green)
+                        statPill(label: L10n.t("Pend.", "Pend."), value: "\(entry.snapshot.pendingCount)", tint: .cyan)
+                        statPill(label: L10n.t("Listos", "Done"), value: "\(entry.snapshot.completedCount)", tint: .green)
                     }
                 }
 
@@ -165,7 +185,7 @@ private struct PixelVaultQuickBackupWidgetView: View {
                         .minimumScaleFactor(0.9)
 
                     if let last = entry.snapshot.lastFilename {
-                        Text("Último: \(last)")
+                        Text(L10n.t("Último: \(last)", "Latest: \(last)"))
                             .font(.caption2)
                             .foregroundStyle(isAccentedGlass ? AnyShapeStyle(.secondary) : AnyShapeStyle(.white.opacity(0.68)))
                             .lineLimit(1)
@@ -185,7 +205,7 @@ private struct PixelVaultQuickBackupWidgetView: View {
         let labelContent = HStack(spacing: 7) {
             Image(systemName: entry.snapshot.isSyncing ? "arrow.up.circle.fill" : "paperplane.fill")
                 .font(.system(size: compact ? 12 : 13, weight: .bold))
-            Text(compact ? "Respaldar" : "Respaldar galería")
+            Text(compact ? L10n.t("Respaldar", "Back up") : L10n.t("Respaldar galería", "Back up gallery"))
                 .font(.system(size: compact ? 12 : 13, weight: .bold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
@@ -395,15 +415,15 @@ struct PixelVaultSyncLiveActivity: Widget {
 
     private func shortStatusTitle(for state: PixelVaultSyncAttributes.ContentState) -> String {
         if state.errorMessage != nil { return state.statusTitle }
-        if state.isFinished { return "Respaldo completado" }
-        return "Respaldando"
+        if state.isFinished { return L10n.t("Respaldo completado", "Backup complete") }
+        return L10n.t("Respaldando", "Backing up")
     }
 
     private func shortRouteLabel(_ raw: String) -> String {
         let lower = raw.lowercased()
-        if lower.contains("relay") { return "Relay E2EE" }
-        if lower.contains("tailscale") || lower.contains("remoto") { return "Tailscale" }
-        if lower.contains("lan") || lower.contains("wi-fi") || lower.contains("bonjour") { return "Wi-Fi local" }
+        if lower.contains("relay") { return L10n.t("Relay E2EE", "E2EE Relay") }
+        if lower.contains("tailscale") || lower.contains("remoto") || lower.contains("remote") { return "Tailscale" }
+        if lower.contains("lan") || lower.contains("wi-fi") || lower.contains("bonjour") { return L10n.t("Wi-Fi local", "Local Wi-Fi") }
         return raw
     }
 

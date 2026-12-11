@@ -27,39 +27,64 @@ struct HomeTabView: View {
         if let ep = engine.activeEndpoint {
             switch ep.routeKind {
             case .lan:
-                return ("Wi-Fi local", "wifi", .green)
+                return (L10n.t("Wi-Fi local", "Local Wi-Fi"), "wifi", .green)
             case .remote:
                 return ("Tailscale", "network.badge.shield.half.filled", .cyan)
             case .relay:
-                return ("Relay E2EE", "lock.shield.fill", .cyan)
+                return (L10n.t("Relay E2EE", "E2EE Relay"), "lock.shield.fill", .cyan)
             case .manual:
-                return ("Conexión manual", "link", .cyan)
+                return (L10n.t("Conexión manual", "Manual connection"), "link", .cyan)
             }
         }
         if !engine.allowCellularSync && !engine.isOnLocalInterface {
-            return ("Esperando Wi-Fi", "wifi.exclamationmark", .orange)
+            return (L10n.t("Esperando Wi-Fi", "Waiting for Wi-Fi"), "wifi.exclamationmark", .orange)
         }
         if !engine.discovery.discoveredPixels.isEmpty {
-            return ("Wi-Fi local disponible", "wifi", .green)
+            return (L10n.t("Wi-Fi local disponible", "Local Wi-Fi available"), "wifi", .green)
         }
         if let creds = engine.credentials, let relay = creds.relayBaseUrl, !relay.isEmpty {
-            return (engine.isOnLocalInterface ? "Wi-Fi · Relay E2EE listo" : "Datos · Relay E2EE listo", "lock.shield", .cyan)
+            return (
+                engine.isOnLocalInterface
+                    ? L10n.t("Wi-Fi · Relay E2EE listo", "Wi-Fi · E2EE Relay ready")
+                    : L10n.t("Datos · Relay E2EE listo", "Cellular · E2EE Relay ready"),
+                "lock.shield",
+                .cyan,
+            )
         }
         if let creds = engine.credentials, !creds.remoteHost.isEmpty {
-            return (engine.isOnLocalInterface ? "Wi-Fi · Red remota lista" : "Datos · Red remota lista", "network", .cyan)
+            return (
+                engine.isOnLocalInterface
+                    ? L10n.t("Wi-Fi · Red remota lista", "Wi-Fi · Remote network ready")
+                    : L10n.t("Datos · Red remota lista", "Cellular · Remote network ready"),
+                "network",
+                .cyan,
+            )
         }
-        return (engine.isOnLocalInterface ? "Wi-Fi" : "Datos móviles", engine.isOnLocalInterface ? "wifi" : "antenna.radiowaves.left.and.right", .secondary)
+        return (
+            engine.isOnLocalInterface ? "Wi-Fi" : L10n.t("Datos móviles", "Cellular data"),
+            engine.isOnLocalInterface ? "wifi" : "antenna.radiowaves.left.and.right",
+            .secondary,
+        )
     }
 
     private var connectionCheckDisabledReason: String? {
         if engine.credentials == nil {
-            return "Vincula un dispositivo receptor primero para comprobar la conexión."
+            return L10n.t(
+                "Vincula un dispositivo receptor primero para comprobar la conexión.",
+                "Pair a receiver device first to check the connection.",
+            )
         }
         if engine.isSyncing {
-            return "Comprobación pausada mientras hay envíos en curso."
+            return L10n.t(
+                "Comprobación pausada mientras hay envíos en curso.",
+                "Connection check paused while transfers are in progress.",
+            )
         }
         if !engine.allowCellularSync && !engine.isOnLocalInterface {
-            return "Estás en datos móviles y el respaldo celular está desactivado."
+            return L10n.t(
+                "Estás en datos móviles y el respaldo celular está desactivado.",
+                "You're on cellular data and cellular backup is disabled.",
+            )
         }
         return nil
     }
@@ -96,7 +121,7 @@ struct HomeTabView: View {
                 }
             }
             .background(Color.black.ignoresSafeArea())
-            .navigationTitle("Inicio")
+            .navigationTitle(L10n.t("Inicio", "Home"))
         }
     }
 
@@ -106,7 +131,7 @@ struct HomeTabView: View {
     private var pixelConnectionCard: some View {
         if let creds = engine.credentials {
             let route = connectivityBadge
-            let pixelTitle = creds.pixelAlias?.isEmpty == false ? creds.pixelAlias! : "Dispositivo Pixel"
+            let pixelTitle = creds.pixelAlias?.isEmpty == false ? creds.pixelAlias! : L10n.t("Dispositivo Pixel", "Pixel Device")
             let isReachable = engine.activeEndpoint != nil || engine.isSyncing
             let dotColor: Color = isReachable ? .green : (engine.isCheckingConnection ? .blue : .secondary)
 
@@ -139,7 +164,7 @@ struct HomeTabView: View {
                     Spacer(minLength: 8)
 
                     if engine.isSyncing {
-                        Text("Activo")
+                        Text(L10n.t("Activo", "Active"))
                             .font(.caption.weight(.medium))
                             .foregroundStyle(.green)
                     } else {
@@ -159,7 +184,7 @@ struct HomeTabView: View {
                         .background(Color.white.opacity(0.06), in: Circle())
                         .buttonStyle(.plain)
                         .disabled(engine.isCheckingConnection || connectionCheckDisabledReason != nil)
-                        .accessibilityLabel("Comprobar conexión con el receptor")
+                        .accessibilityLabel(L10n.t("Comprobar conexión con el receptor", "Check receiver connection"))
                     }
                 }
 
@@ -179,12 +204,15 @@ struct HomeTabView: View {
                         .background(Color.white.opacity(0.06), in: Circle())
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Sin dispositivo vinculado")
+                        Text(L10n.t("Sin dispositivo vinculado", "No paired device"))
                             .font(.subheadline.weight(.semibold))
                         Text(
                             engine.discovery.discoveredPixels.isEmpty
-                                ? "Vincula tu dispositivo receptor una sola vez para empezar."
-                                : "\(engine.discovery.discoveredPixels.count) Receptor detectado en tu Wi-Fi.",
+                                ? L10n.t("Vincula tu dispositivo receptor una sola vez para empezar.", "Pair your receiver device once to get started.")
+                                : L10n.t(
+                                    "\(engine.discovery.discoveredPixels.count) Receptor detectado en tu Wi-Fi.",
+                                    "\(engine.discovery.discoveredPixels.count) receiver detected on your Wi-Fi.",
+                                ),
                         )
                         .font(.caption)
                         .foregroundStyle(engine.discovery.discoveredPixels.isEmpty ? Color.secondary : Color.green)
@@ -196,7 +224,7 @@ struct HomeTabView: View {
                 Button {
                     onOpenPairing()
                 } label: {
-                    Text("Vincular dispositivo Pixel")
+                    Text(L10n.t("Vincular dispositivo Pixel", "Pair Pixel device"))
                         .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 4)
@@ -211,34 +239,42 @@ struct HomeTabView: View {
 
     private func compactConnectionMeta(route: (text: String, icon: String, tint: Color)) -> String {
         if engine.isCheckingConnection {
-            return "Comprobando conexión..."
+            return L10n.t("Comprobando conexión...", "Checking connection...")
         }
         if let free = engine.pixelFreeBytes {
-            return "\(route.text) · \(formatByteCount(free)) libres"
+            return L10n.t("\(route.text) · \(formatByteCount(free)) libres", "\(route.text) · \(formatByteCount(free)) free")
         }
         return route.text
     }
 
     private var connectionSubtitle: String {
         if engine.isCheckingConnection {
-            return "Verificando disponibilidad en Wi-Fi y Tailscale..."
+            return L10n.t("Verificando disponibilidad en Wi-Fi y Tailscale...", "Checking availability on Wi-Fi and Tailscale...")
         }
         if engine.isSyncing {
             if let ep = engine.activeEndpoint {
-                return "Conectado · Enviando vía \(friendlyRouteLabel(for: ep.routeKind))"
+                return L10n.t(
+                    "Conectado · Enviando vía \(friendlyRouteLabel(for: ep.routeKind))",
+                    "Connected · Sending via \(friendlyRouteLabel(for: ep.routeKind))",
+                )
             }
-            return "Sincronización en progreso..."
+            return L10n.t("Sincronización en progreso...", "Sync in progress...")
         }
         if let ep = engine.activeEndpoint {
-            return "Conectado · \(friendlyRouteLabel(for: ep.routeKind))"
+            return L10n.t(
+                "Conectado · \(friendlyRouteLabel(for: ep.routeKind))",
+                "Connected · \(friendlyRouteLabel(for: ep.routeKind))",
+            )
         }
         if !engine.allowCellularSync && !engine.isOnLocalInterface {
-            return "En pausa fuera de Wi-Fi"
+            return L10n.t("En pausa fuera de Wi-Fi", "Paused outside Wi-Fi")
         }
         if !engine.discovery.discoveredPixels.isEmpty {
-            return "Disponible en tu red Wi-Fi"
+            return L10n.t("Disponible en tu red Wi-Fi", "Available on your Wi-Fi network")
         }
-        return engine.lastError != nil ? "Sin respuesta del receptor" : "Toca Comprobar para verificar estado"
+        return engine.lastError != nil
+            ? L10n.t("Sin respuesta del receptor", "No response from receiver")
+            : L10n.t("Toca Comprobar para verificar estado", "Tap Check to verify status")
     }
 
     // MARK: - 2. Photo Library Permission
@@ -248,8 +284,10 @@ struct HomeTabView: View {
         return VStack(alignment: .leading, spacing: 10) {
             Label(
                 auth == .limited
-                    ? "Acceso limitado a la fototeca"
-                    : (auth == .denied || auth == .restricted ? "Permiso de Fotos denegado" : "Acceso a la fototeca"),
+                    ? L10n.t("Acceso limitado a la fototeca", "Limited photo library access")
+                    : (auth == .denied || auth == .restricted
+                        ? L10n.t("Permiso de Fotos denegado", "Photos permission denied")
+                        : L10n.t("Acceso a la fototeca", "Photo library access")),
                 systemImage: "photo.badge.checkmark",
             )
             .font(.subheadline.weight(.semibold))
@@ -257,10 +295,19 @@ struct HomeTabView: View {
 
             Text(
                 auth == .limited
-                    ? "Solo algunas fotos están seleccionadas. Permite acceso total para respaldar toda tu fototeca."
+                    ? L10n.t(
+                        "Solo algunas fotos están seleccionadas. Permite acceso total para respaldar toda tu fototeca.",
+                        "Only selected photos are accessible. Allow full access to back up your entire library.",
+                    )
                     : (auth == .denied || auth == .restricted
-                        ? "Activa el permiso de Fotos en Ajustes de iOS para poder escanear y respaldar."
-                        : "Autoriza el acceso a tus fotos y videos para detectar archivos pendientes."),
+                        ? L10n.t(
+                            "Activa el permiso de Fotos en Ajustes de iOS para poder escanear y respaldar.",
+                            "Enable Photos permission in iOS Settings to scan and back up.",
+                        )
+                        : L10n.t(
+                            "Autoriza el acceso a tus fotos y videos para detectar archivos pendientes.",
+                            "Allow access to your photos and videos to detect pending files.",
+                        )),
             )
             .font(.caption)
             .foregroundStyle(.secondary)
@@ -273,7 +320,9 @@ struct HomeTabView: View {
                     }
                 } label: {
                     Label(
-                        auth == .limited ? "Ampliar acceso a toda la fototeca" : "Abrir Ajustes de iOS",
+                        auth == .limited
+                            ? L10n.t("Ampliar acceso a toda la fototeca", "Expand access to full library")
+                            : L10n.t("Abrir Ajustes de iOS", "Open iOS Settings"),
                         systemImage: auth == .limited ? "photo.on.rectangle.angled" : "gear",
                     )
                     .frame(maxWidth: .infinity)
@@ -284,7 +333,7 @@ struct HomeTabView: View {
                 Button {
                     Task { await engine.requestPhotoAuthorization() }
                 } label: {
-                    Label("Permitir acceso completo", systemImage: "photo.on.rectangle.angled")
+                    Label(L10n.t("Permitir acceso completo", "Allow full access"), systemImage: "photo.on.rectangle.angled")
                         .frame(maxWidth: .infinity)
                 }
                 .liquidProminentButtonStyle()
@@ -323,13 +372,16 @@ struct HomeTabView: View {
                     HStack {
                         Text(
                             engine.activeTransferringItems.count > 1
-                                ? "Enviando \(active.filename) (+\(engine.activeTransferringItems.count - 1))"
-                                : "Enviando \(active.filename)",
+                                ? L10n.t(
+                                    "Enviando \(active.filename) (+\(engine.activeTransferringItems.count - 1))",
+                                    "Sending \(active.filename) (+\(engine.activeTransferringItems.count - 1))",
+                                )
+                                : L10n.t("Enviando \(active.filename)", "Sending \(active.filename)"),
                         )
                         .font(.caption.weight(.medium))
                         .lineLimit(1)
                         Spacer()
-                        Text("\(engine.pendingCount) rest.")
+                        Text(L10n.t("\(engine.pendingCount) rest.", "\(engine.pendingCount) left"))
                             .font(.caption2.monospacedDigit())
                             .foregroundStyle(.secondary)
                     }
@@ -347,23 +399,25 @@ struct HomeTabView: View {
 
             HStack(spacing: 0) {
                 compactCounter(
-                    title: "Pendientes",
+                    title: L10n.t("Pendientes", "Pending"),
                     value: engine.pendingCount,
-                    subtitle: engine.pendingCount > 0 ? "\(pendingPhotosCount)F · \(pendingVideosCount)V" : "Al día",
+                    subtitle: engine.pendingCount > 0
+                        ? L10n.t("\(pendingPhotosCount)F · \(pendingVideosCount)V", "\(pendingPhotosCount)P · \(pendingVideosCount)V")
+                        : L10n.t("Al día", "Up to date"),
                     tint: engine.pendingCount > 0 ? .primary : .secondary,
                 )
                 Divider().frame(height: 32).opacity(0.18)
                 compactCounter(
-                    title: "Fotos",
+                    title: L10n.t("Fotos", "Photos"),
                     value: engine.photoCount,
-                    subtitle: "Total",
+                    subtitle: L10n.t("Total", "Total"),
                     tint: .primary,
                 )
                 Divider().frame(height: 32).opacity(0.18)
                 compactCounter(
-                    title: "Videos",
+                    title: L10n.t("Videos", "Videos"),
                     value: engine.videoCount,
-                    subtitle: "Total",
+                    subtitle: L10n.t("Total", "Total"),
                     tint: .primary,
                 )
             }
@@ -388,7 +442,7 @@ struct HomeTabView: View {
                 }
             }
             .buttonStyle(.plain)
-            .accessibilityHint("Toca para ajustar el respaldo automático en Configuración")
+            .accessibilityHint(L10n.t("Toca para ajustar el respaldo automático en Configuración", "Tap to adjust automatic backup in Settings"))
 
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 10) {
@@ -428,7 +482,7 @@ struct HomeTabView: View {
                         }
                         .liquidGlassButtonStyle()
                         .disabled(engine.isScanning)
-                        .accessibilityLabel("Volver a escanear fototeca")
+                        .accessibilityLabel(L10n.t("Volver a escanear fototeca", "Rescan photo library"))
                     }
                 }
 
@@ -443,12 +497,12 @@ struct HomeTabView: View {
 
     private var autoBackupSummaryText: String {
         if !engine.autoSyncEnabled {
-            return "Respaldo automático desactivado (modo manual)"
+            return L10n.t("Respaldo automático desactivado (modo manual)", "Automatic backup off (manual mode)")
         }
         if engine.allowCellularSync {
-            return "Respaldo automático · Wi-Fi y datos"
+            return L10n.t("Respaldo automático · Wi-Fi y datos", "Automatic backup · Wi-Fi & Cellular")
         }
-        return "Respaldo automático · Solo Wi-Fi"
+        return L10n.t("Respaldo automático · Solo Wi-Fi", "Automatic backup · Wi-Fi only")
     }
 
     private func compactCounter(title: String, value: Int, subtitle: String, tint: Color) -> some View {
@@ -479,8 +533,8 @@ struct HomeTabView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(
                         engine.failedCount > 0
-                            ? "\(engine.failedCount) elementos requieren reintento"
-                            : "Aviso de conexión",
+                            ? L10n.t("\(engine.failedCount) elementos requieren reintento", "\(engine.failedCount) items need retry")
+                            : L10n.t("Aviso de conexión", "Connection notice"),
                     )
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.primary)
@@ -511,13 +565,23 @@ struct HomeTabView: View {
                     .font(.body)
                     .foregroundStyle(.green)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("\(readyToVerifyPhotoCount) listos para confirmar en tu galería")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.primary)
-                    Text("Verificados en tu dispositivo receptor. Revísalos antes de liberar espacio.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Text(
+                        L10n.t(
+                            "\(readyToVerifyPhotoCount) listos para confirmar en tu galería",
+                            "\(readyToVerifyPhotoCount) ready to confirm in your gallery",
+                        ),
+                    )
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.primary)
+                    Text(
+                        L10n.t(
+                            "Verificados en tu dispositivo receptor. Revísalos antes de liberar espacio.",
+                            "Verified on your receiver device. Review them before freeing up space.",
+                        ),
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
                 Image(systemName: "chevron.right")
@@ -535,19 +599,19 @@ struct HomeTabView: View {
     private var phaseTitle: String {
         switch phase {
         case .noPermission:
-            return "Permisos pendientes"
+            return L10n.t("Permisos pendientes", "Permissions needed")
         case .scanning:
-            return "Escaneando fototeca..."
+            return L10n.t("Escaneando fototeca...", "Scanning photo library...")
         case .scanPending:
-            return "Escaneo pendiente"
+            return L10n.t("Escaneo pendiente", "Scan pending")
         case .emptyLibrary:
-            return "Fototeca vacía"
+            return L10n.t("Fototeca vacía", "Empty library")
         case .syncing:
-            return "Respaldo en curso"
+            return L10n.t("Respaldo en curso", "Backup in progress")
         case .readyToBackup(let pending):
-            return "\(pending) pendientes por respaldar"
+            return L10n.t("\(pending) pendientes por respaldar", "\(pending) pending to back up")
         case .completed:
-            return "Todo al día"
+            return L10n.t("Todo al día", "All caught up")
         }
     }
 
@@ -555,21 +619,39 @@ struct HomeTabView: View {
         switch phase {
         case .noPermission(let status):
             if status == .denied || status == .restricted {
-                return "PixelVault no tiene permiso para leer tus fotos o videos."
+                return L10n.t(
+                    "PixelVault no tiene permiso para leer tus fotos o videos.",
+                    "PixelVault doesn't have permission to read your photos or videos.",
+                )
             }
-            return "Concede permiso de fototeca para detectar elementos nuevos."
+            return L10n.t(
+                "Concede permiso de fototeca para detectar elementos nuevos.",
+                "Grant photo library access to detect new items.",
+            )
         case .scanning:
-            return "Buscando fotografías y videos sin respaldar..."
+            return L10n.t(
+                "Buscando fotografías y videos sin respaldar...",
+                "Looking for unbacked-up photos and videos...",
+            )
         case .scanPending:
-            return "Analiza tu fototeca para detectar fotografías y videos por enviar."
+            return L10n.t(
+                "Analiza tu fototeca para detectar fotografías y videos por enviar.",
+                "Scan your photo library to find photos and videos to send.",
+            )
         case .emptyLibrary:
-            return "No se encontraron fotografías ni videos en el iPhone."
+            return L10n.t(
+                "No se encontraron fotografías ni videos en el iPhone.",
+                "No photos or videos were found on this iPhone.",
+            )
         case .syncing:
             return engine.statusMessage
         case .readyToBackup:
             return engine.statusMessage
         case .completed(let total):
-            return "\(total) elementos respaldados y verificados en tu dispositivo receptor."
+            return L10n.t(
+                "\(total) elementos respaldados y verificados en tu dispositivo receptor.",
+                "\(total) items backed up and verified on your receiver device.",
+            )
         }
     }
 
@@ -610,7 +692,7 @@ struct HomeTabView: View {
         let auth = engine.authorizationStatus
         if auth == .denied || auth == .restricted {
             return PrimaryCTA(
-                title: "Configurar permiso de Fotos",
+                title: L10n.t("Configurar permiso de Fotos", "Configure Photos permission"),
                 icon: "gear",
                 tint: .orange,
                 isLoading: false,
@@ -623,7 +705,7 @@ struct HomeTabView: View {
         }
         if auth != .authorized && auth != .limited {
             return PrimaryCTA(
-                title: "Permitir acceso a Fotos",
+                title: L10n.t("Permitir acceso a Fotos", "Allow Photos access"),
                 icon: "photo.badge.checkmark",
                 tint: .blue,
                 isLoading: false,
@@ -635,7 +717,7 @@ struct HomeTabView: View {
 
         if engine.credentials == nil {
             return PrimaryCTA(
-                title: "Vincular receptor para respaldar",
+                title: L10n.t("Vincular receptor para respaldar", "Pair receiver to back up"),
                 icon: "link.badge.plus",
                 tint: .blue,
                 isLoading: false,
@@ -647,7 +729,7 @@ struct HomeTabView: View {
 
         if engine.isSyncing {
             return PrimaryCTA(
-                title: "Pausar respaldo",
+                title: L10n.t("Pausar respaldo", "Pause backup"),
                 icon: "pause.fill",
                 tint: .orange,
                 isLoading: false,
@@ -659,23 +741,26 @@ struct HomeTabView: View {
 
         if engine.isScanning {
             return PrimaryCTA(
-                title: "Escaneando fototeca...",
+                title: L10n.t("Escaneando fototeca...", "Scanning photo library..."),
                 icon: "magnifyingglass",
                 tint: .blue,
                 isLoading: true,
-                disabledReason: "Espera a que finalice el análisis de la fototeca.",
+                disabledReason: L10n.t("Espera a que finalice el análisis de la fototeca.", "Wait for the photo library scan to finish."),
             ) {}
         }
 
         if engine.pendingCount > 0 {
             let blockedByCellular = !engine.allowCellularSync && !engine.isOnLocalInterface
             return PrimaryCTA(
-                title: "Respaldar \(engine.pendingCount) pendientes",
+                title: L10n.t("Respaldar \(engine.pendingCount) pendientes", "Back up \(engine.pendingCount) pending"),
                 icon: "arrow.up",
                 tint: .blue,
                 isLoading: false,
                 disabledReason: blockedByCellular
-                    ? "Conectado por datos móviles con 'Solo Wi-Fi'. Activa datos móviles en Configuración o usa Wi-Fi."
+                    ? L10n.t(
+                        "Conectado por datos móviles con 'Solo Wi-Fi'. Activa datos móviles en Configuración o usa Wi-Fi.",
+                        "On cellular data with 'Wi-Fi only'. Enable cellular data in Settings or connect to Wi-Fi.",
+                    )
                     : nil,
             ) {
                 engine.startAutoSyncIfIdle()
@@ -683,7 +768,7 @@ struct HomeTabView: View {
         }
 
         return PrimaryCTA(
-            title: "Buscar nuevas fotos",
+            title: L10n.t("Buscar nuevas fotos", "Scan for new photos"),
             icon: "arrow.clockwise",
             tint: .blue,
             isLoading: false,
