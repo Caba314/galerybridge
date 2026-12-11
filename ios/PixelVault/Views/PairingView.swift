@@ -126,8 +126,8 @@ struct PairingView: View {
                     .font(.title3.weight(.semibold))
                 Text(
                     L10n.t(
-                        "Abre PixelVault en tu dispositivo receptor y escanea el código QR para comenzar el respaldo automático en calidad original.",
-                        "Open PixelVault on your receiver device and scan the QR code to start automatic original-quality backup.",
+                        "Abre GaleryBridge en tu dispositivo receptor y escanea el código QR para comenzar el respaldo automático en calidad original.",
+                        "Open GaleryBridge on your receiver device and scan the QR code to start automatic original-quality backup.",
                     ),
                 )
                 .font(.subheadline)
@@ -155,6 +155,33 @@ struct PairingView: View {
             .liquidProminentButtonStyle()
             .tint(.blue)
             .disabled(isPairing)
+
+            VStack(spacing: 6) {
+                Text(
+                    L10n.t(
+                        "Al continuar aceptas los Términos de Servicio y la Política de Privacidad. Verifica siempre tus respaldos antes de liberar espacio local.",
+                        "By continuing you agree to the Terms of Service and Privacy Policy. Always verify your backups before freeing local storage.",
+                    ),
+                )
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+
+                HStack(spacing: 12) {
+                    if let termsURL = URL(string: "https://caba314.github.io/galerybridge/terms.html") {
+                        Link(L10n.t("Términos", "Terms"), destination: termsURL)
+                            .font(.caption2.weight(.medium))
+                    }
+                    Text("·")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    if let privacyURL = URL(string: "https://caba314.github.io/galerybridge/privacy.html") {
+                        Link(L10n.t("Privacidad", "Privacy"), destination: privacyURL)
+                            .font(.caption2.weight(.medium))
+                    }
+                }
+            }
+            .padding(.top, 4)
         }
         .padding(22)
         .liquidGlassCard(cornerRadius: 22)

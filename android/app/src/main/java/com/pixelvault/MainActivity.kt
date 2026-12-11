@@ -569,6 +569,47 @@ class MainActivity : Activity() {
         )
         col.addView(senderCard)
 
+        col.addView(OledGlassUi.bodyText(
+            this,
+            L10n.t(
+                "Al continuar aceptas los Términos de Servicio y la Política de Privacidad. GaleryBridge es software independiente; verifica siempre tus respaldos antes de liberar espacio local.",
+                "By continuing you agree to the Terms of Service and Privacy Policy. GaleryBridge is independent software; always verify your backups before freeing local storage.",
+            ),
+            OledGlassUi.TEXT_MUTED,
+            12f,
+        ).apply {
+            setPadding(OledGlassUi.dp(this@MainActivity, 4), OledGlassUi.dp(this@MainActivity, 6), OledGlassUi.dp(this@MainActivity, 4), OledGlassUi.dp(this@MainActivity, 8))
+        })
+
+        val legalRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        legalRow.addView(TextView(this).apply {
+            text = L10n.t("Términos de Servicio", "Terms of Service")
+            textSize = 12.5f
+            setTextColor(OledGlassUi.ACCENT_CYAN)
+            setPadding(OledGlassUi.dp(this@MainActivity, 8), OledGlassUi.dp(this@MainActivity, 4), OledGlassUi.dp(this@MainActivity, 12), OledGlassUi.dp(this@MainActivity, 4))
+            setOnClickListener {
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://caba314.github.io/galerybridge/terms.html"))) }
+            }
+        })
+        legalRow.addView(TextView(this).apply {
+            text = "·"
+            textSize = 12.5f
+            setTextColor(OledGlassUi.TEXT_MUTED)
+        })
+        legalRow.addView(TextView(this).apply {
+            text = L10n.t("Política de Privacidad", "Privacy Policy")
+            textSize = 12.5f
+            setTextColor(OledGlassUi.ACCENT_CYAN)
+            setPadding(OledGlassUi.dp(this@MainActivity, 12), OledGlassUi.dp(this@MainActivity, 4), OledGlassUi.dp(this@MainActivity, 8), OledGlassUi.dp(this@MainActivity, 4))
+            setOnClickListener {
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://caba314.github.io/galerybridge/privacy.html"))) }
+            }
+        })
+        col.addView(legalRow)
+
         scroller.addView(col)
         return scroller
     }
