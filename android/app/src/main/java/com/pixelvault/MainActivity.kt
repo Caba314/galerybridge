@@ -1196,11 +1196,7 @@ class MainActivity : Activity() {
                             }
                             clearInputFocus()
                             renderActiveScreen()
-                            android.widget.Toast.makeText(
-                                this@MainActivity,
-                                L10n.t("¡GaleryBridge Pro activado!", "GaleryBridge Pro activated!"),
-                                android.widget.Toast.LENGTH_LONG,
-                            ).show()
+                            showProConnectionSetupDialog()
                         } else {
                             AdGateController.setProVerified(this@MainActivity, "", false)
                             android.widget.Toast.makeText(
@@ -1221,6 +1217,15 @@ class MainActivity : Activity() {
                 runCatching {
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://caba314.github.io/galerybridge/#planes")))
                 }
+            })
+        } else {
+            proCard.addView(OledGlassUi.glassButton(
+                this,
+                L10n.t("Configurar conexión remota (Relay / Tailscale)", "Configure remote access (Relay / Tailscale)"),
+                OledGlassUi.TEXT_PRIMARY,
+                OledGlassUi.BORDER_SUBTLE,
+            ) {
+                showProConnectionSetupDialog()
             })
         }
         container.addView(proCard)
@@ -2165,6 +2170,84 @@ class MainActivity : Activity() {
                 cachedQrBitmap = it
             }
         }.getOrNull()
+    }
+
+    private fun showProConnectionSetupDialog() {
+        val dialogTheme = if (OledGlassUi.isDark) {
+            android.R.style.Theme_Material_Dialog_Alert
+        } else {
+            android.R.style.Theme_Material_Light_Dialog_Alert
+        }
+        AlertDialog.Builder(this, dialogTheme)
+            .setTitle(L10n.t("¡GaleryBridge Pro activo!", "GaleryBridge Pro Active!"))
+            .setMessage(
+                L10n.t(
+                    "Elige cómo prefieres respaldar tus fotos cuando estés fuera de casa:\n\n" +
+                        "• Relay E2EE 24/7 (Recomendado): funciona automáticamente desde cualquier red 4G/5G/Wi-Fi con cifrado de extremo a extremo, sin instalar VPN.\n\n" +
+                        "• Tailscale / Red propia: usa tu propia IP privada 100.x.y.z o servidor Relay personalizado.",
+                    "Choose how you prefer to back up away from home:\n\n" +
+                        "• 24/7 E2EE Relay (Recommended): works automatically over any 4G/5G/Wi-Fi network with end-to-end encryption—no VPN needed.\n\n" +
+                        "• Tailscale / Custom Relay: use your own private 100.x.y.z IP or self-hosted Relay server.",
+                )
+            )
+            .setPositiveButton(L10n.t("Usar Relay E2EE (Recomendado)", "Use E2EE Relay (Recommended)")) { _, _ ->
+                val currentToken = receiverStore.getRelayToken().trim()
+                if (currentToken.isNotBlank()) {
+                    receiverStore.updateRelayConfig(PixelVaultStore.DEFAULT_RELAY_URL, currentToken)
+                    if (receiverStore.getSnapshot().serverRunning) {
+                        val restartIntent = Intent(this, ReceiverService::class.java).apply {
+                            action = ReceiverService.ACTION_RESTART
+                        }
+                        startForegroundService(restartIntent)
+                    }
+                }
+                renderActiveScreen()
+                android.widget.Toast.makeText(
+                    this,
+                    L10n.t(
+                        "Relay E2EE 24/7 listo. Funciona incluso con la pantalla apagada.",
+                        "24/7 E2EE Relay ready. Works even with the screen off.",
+                    ),
+                    android.widget.Toast.LENGTH_LONG,
+                ).show()
+            }
+            .setNeutralButton(L10n.t("Configurar Tailscale", "Set up Tailscale")) { _, _ ->
+                showTailscaleSetupGuideDialog()
+            }
+            .setNegativeButton(L10n.t("Cerrar", "Close"), null)
+            .show()
+    }
+
+    private fun showTailscaleSetupGuideDialog() {
+        val snap = receiverStore.getSnapshot()
+        val port = snap.preferredPort
+        val dialogTheme = if (OledGlassUi.isDark) {
+            android.R.style.Theme_Material_Dialog_Alert
+        } else {
+            android.R.style.Theme_Material_Light_Dialog_Alert
+        }
+        AlertDialog.Builder(this, dialogTheme)
+            .setTitle(L10n.t("Configurar Tailscale", "Set up Tailscale"))
+            .setMessage(
+                L10n.t(
+                    "Si prefieres usar tu propia red Tailscale en lugar del Relay E2EE:\n\n" +
+                        "1. Instala Tailscale en este dispositivo receptor y en tu iPhone/Android emisor (con la misma cuenta).\n" +
+                        "2. Copia la IP Tailscale (100.x.y.z) de este dispositivo receptor.\n" +
+                        "3. En tu teléfono emisor, ve a Configuración → Conexión y acceso remoto → escribe esa IP 100.x.y.z y el puerto $port.\n\n" +
+                        "GaleryBridge usará Wi-Fi local en casa y tu ruta Tailscale fuera de casa automáticamente.",
+                    "If you prefer using your own Tailscale network instead of the E2EE Relay:\n\n" +
+                        "1. Install Tailscale on this receiver device and on your sender iPhone/Android (same account).\n" +
+                        "2. Copy this receiver's Tailscale IP (100.x.y.z).\n" +
+                        "3. On your sender phone, open Settings → Connection & Remote Access → enter that 100.x.y.z IP and port $port.\n\n" +
+                        "GaleryBridge will automatically use local Wi-Fi at home and Tailscale away from home.",
+                )
+            )
+            .setPositiveButton(L10n.t("Abrir Opciones avanzadas", "Open Advanced options")) { _, _ ->
+                showAdvancedRelayConfig = true
+                renderActiveScreen()
+            }
+            .setNegativeButton(L10n.t("Entendido", "Got it"), null)
+            .show()
     }
 
     private fun formatBytes(bytes: Long): String {

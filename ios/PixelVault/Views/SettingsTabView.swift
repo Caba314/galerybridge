@@ -373,12 +373,12 @@ private struct ConnectionSettingsView: View {
                     }
                 }
             } header: {
-                Text(L10n.t("Conexión avanzada (opcional)", "Advanced connection (optional)"))
+                Text(L10n.t("Conexión remota: Relay E2EE o Tailscale", "Remote access: E2EE Relay or Tailscale"))
             } footer: {
                 Text(
                     L10n.t(
-                        "Solo necesario si prefieres usar tu propia red Tailscale o alojar tu propio servidor Relay.",
-                        "Only needed if you prefer using your own Tailscale network or self-hosting a Relay server.",
+                        "• Relay E2EE 24/7 (Recomendado): funciona automáticamente al activar Pro en tu receptor, sin instalar VPN.\n• Tailscale (opcional): instala Tailscale en ambos teléfonos, escribe arriba la IP 100.x.y.z de tu receptor y el puerto 8443, y guarda. Si está configurado, GaleryBridge usará Tailscale automáticamente fuera de casa.",
+                        "• 24/7 E2EE Relay (Recommended): works automatically once Pro is active on your receiver—no VPN needed.\n• Tailscale (optional): install Tailscale on both phones, enter your receiver's 100.x.y.z IP and port 8443 above, and save. When configured, GaleryBridge uses Tailscale automatically away from home.",
                     ),
                 )
             }
