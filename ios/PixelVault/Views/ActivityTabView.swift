@@ -135,7 +135,7 @@ struct ActivityTabView: View {
                 await engine.scanPhotoLibrary()
             }
             .searchable(text: $searchText, prompt: L10n.t("Buscar", "Search"))
-            .background(Color.black.ignoresSafeArea())
+            .background(Color.appBackground.ignoresSafeArea())
             .navigationTitle(L10n.t("Actividad", "Activity"))
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
@@ -309,9 +309,9 @@ struct ActivityTabView: View {
                         .font(.caption.weight(isSelected ? .semibold : .regular))
                         .padding(.horizontal, 13)
                         .padding(.vertical, 7)
-                        .foregroundStyle(isSelected ? Color.black : Color.secondary)
+                        .foregroundStyle(isSelected ? Color(uiColor: .systemBackground) : Color.secondary)
                         .background(
-                            isSelected ? Color.white : Color.white.opacity(0.07),
+                            isSelected ? Color.primary : Color.appSubtleFill,
                             in: Capsule(),
                         )
                 }

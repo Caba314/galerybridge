@@ -42,13 +42,11 @@ struct DashboardView: View {
             .tag(PixelVaultTab.settings)
         }
         .tint(.blue)
-        .preferredColorScheme(.dark)
         .sheet(isPresented: $showPairingSheet) {
             NavigationStack {
                 PairingView(engine: engine, showsDismissButton: true)
             }
-            .preferredColorScheme(.dark)
-        }
+            }
         .alert(
             L10n.t("¿Confirmas que ya están en tu galería?", "Confirm they are in your gallery?"),
             isPresented: $showManualDeleteConfirm,

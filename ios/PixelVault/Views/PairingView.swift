@@ -76,7 +76,7 @@ struct PairingView: View {
             .padding(.vertical, 16)
         }
         .scrollDismissesKeyboard(.interactively)
-        .background(Color.black.ignoresSafeArea())
+        .background(Color.appBackground.ignoresSafeArea())
         .navigationTitle(L10n.t("Vincular receptor", "Pair Receiver"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

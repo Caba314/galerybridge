@@ -46,12 +46,31 @@ func formatByteCount(_ bytes: Int64) -> String {
     ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
 }
 
+extension Color {
+    /// Pure OLED black in Dark Mode, clean Apple systemGroupedBackground in Light Mode.
+    static let appBackground = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark ? .black : .systemGroupedBackground
+    })
+
+    static let appSubtleFill = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(white: 1.0, alpha: 0.06)
+            : UIColor(white: 0.0, alpha: 0.05)
+    })
+
+    static let appSubtleStroke = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(white: 1.0, alpha: 0.08)
+            : UIColor(white: 0.0, alpha: 0.08)
+    })
+}
+
 func friendlyRouteLabel(for kind: DiscoveredPixel.RouteKind) -> String {
     switch kind {
-    case .lan: return "Wi-Fi local"
-    case .remote: return "Red remota"
-    case .relay: return "Relay E2EE"
-    case .manual: return "Ruta manual"
+    case .lan: return L10n.t("Wi-Fi local", "Local Wi-Fi")
+    case .remote: return L10n.t("Red remota", "Remote network")
+    case .relay: return L10n.t("Relay E2EE", "E2EE Relay")
+    case .manual: return L10n.t("Ruta manual", "Manual route")
     }
 }
 
@@ -71,7 +90,7 @@ struct StatusPill: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
-        .background(Color.white.opacity(0.06), in: Capsule())
+        .background(Color.appSubtleFill, in: Capsule())
     }
 }
 
@@ -111,7 +130,7 @@ struct LabeledLiquidField: View {
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(Color.white.opacity(0.08), lineWidth: 0.5),
+                        .stroke(Color.appSubtleStroke, lineWidth: 0.5),
                 )
         }
     }
@@ -141,7 +160,7 @@ extension View {
                     .clipShape(shape)
                 }
                 .overlay(
-                    shape.stroke(Color.white.opacity(0.07), lineWidth: 0.5),
+                    shape.stroke(Color.appSubtleStroke, lineWidth: 0.5),
                 )
         }
     }
@@ -152,7 +171,7 @@ extension View {
             let base = tint.map { Glass.regular.tint($0.opacity(0.35)) } ?? Glass.regular
             self.glassEffect(base, in: Circle())
         } else {
-            self.background(Color.white.opacity(0.06), in: Circle())
+            self.background(Color.appSubtleFill, in: Circle())
         }
     }
 

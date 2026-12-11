@@ -20,28 +20,40 @@ import android.widget.TextView
  * Pure-black OLED Liquid Glass UI primitives matching the PixelVault iPhone design language.
  */
 object OledGlassUi {
-    const val BG_PURE_BLACK = 0xFF000000.toInt()
-    const val SURFACE_CARD = 0xFF0A0A0A.toInt()
-    const val SURFACE_CARD_ELEVATED = 0xFF161616.toInt()
-    const val SURFACE_TINT_CYAN = 0xFF0A0A0A.toInt()
-    const val SURFACE_TINT_GREEN = 0xFF0A0A0A.toInt()
-    const val SURFACE_TINT_ORANGE = 0xFF12100E.toInt()
-    const val SURFACE_TINT_RED = 0xFF140D0E.toInt()
+    @Volatile
+    var isDark: Boolean = true
+        private set
 
-    const val BORDER_SUBTLE = 0x16FFFFFF
-    const val BORDER_CYAN = 0x22FFFFFF
-    const val BORDER_GREEN = 0x22FFFFFF
-    const val BORDER_ORANGE = 0x28FF9F0A
-    const val BORDER_RED = 0x28FF453A
+    fun syncTheme(context: Context) {
+        val nightFlags = context.resources.configuration.uiMode and
+            android.content.res.Configuration.UI_MODE_NIGHT_MASK
+        isDark = (nightFlags == android.content.res.Configuration.UI_MODE_NIGHT_YES)
+    }
 
-    const val ACCENT_CYAN = 0xFF0A84FF.toInt()
-    const val ACCENT_GREEN = 0xFF30D158.toInt()
-    const val ACCENT_ORANGE = 0xFFFF9F0A.toInt()
-    const val ACCENT_RED = 0xFFFF453A.toInt()
+    val BG_PURE_BLACK: Int get() = if (isDark) 0xFF000000.toInt() else 0xFFF2F2F7.toInt()
+    val SURFACE_CARD: Int get() = if (isDark) 0xFF0A0A0A.toInt() else 0xFFFFFFFF.toInt()
+    val SURFACE_CARD_ELEVATED: Int get() = if (isDark) 0xFF161616.toInt() else 0xFFE9E9EE.toInt()
+    val SURFACE_TINT_CYAN: Int get() = if (isDark) 0xFF0A0A0A.toInt() else 0xFFFFFFFF.toInt()
+    val SURFACE_TINT_GREEN: Int get() = if (isDark) 0xFF0A0A0A.toInt() else 0xFFFFFFFF.toInt()
+    val SURFACE_TINT_ORANGE: Int get() = if (isDark) 0xFF12100E.toInt() else 0xFFFFF8EE.toInt()
+    val SURFACE_TINT_RED: Int get() = if (isDark) 0xFF140D0E.toInt() else 0xFFFFF2F2.toInt()
 
-    const val TEXT_PRIMARY = 0xFFFFFFFF.toInt()
-    const val TEXT_SECONDARY = 0xFF98989F.toInt()
-    const val TEXT_MUTED = 0xFF636366.toInt()
+    val BORDER_SUBTLE: Int get() = if (isDark) 0x16FFFFFF else 0x18000000
+    val BORDER_CYAN: Int get() = if (isDark) 0x22FFFFFF else 0x30007AFF
+    val BORDER_GREEN: Int get() = if (isDark) 0x22FFFFFF else 0x30248A3D
+    val BORDER_ORANGE: Int get() = if (isDark) 0x28FF9F0A else 0x40FF9500
+    val BORDER_RED: Int get() = if (isDark) 0x28FF453A else 0x40FF3B30
+
+    val ACCENT_CYAN: Int get() = if (isDark) 0xFF0A84FF.toInt() else 0xFF007AFF.toInt()
+    val ACCENT_GREEN: Int get() = if (isDark) 0xFF30D158.toInt() else 0xFF248A3D.toInt()
+    val ACCENT_ORANGE: Int get() = if (isDark) 0xFFFF9F0A.toInt() else 0xFFD97706.toInt()
+    val ACCENT_RED: Int get() = if (isDark) 0xFFFF453A.toInt() else 0xFFD70015.toInt()
+
+    val TEXT_PRIMARY: Int get() = if (isDark) 0xFFFFFFFF.toInt() else 0xFF1C1C1E.toInt()
+    val TEXT_SECONDARY: Int get() = if (isDark) 0xFF98989F.toInt() else 0xFF636366.toInt()
+    val TEXT_MUTED: Int get() = if (isDark) 0xFF636366.toInt() else 0xFF8E8E93.toInt()
+    val PILL_BG: Int get() = if (isDark) 0x12FFFFFF else 0x0F000000
+    val INPUT_BG: Int get() = if (isDark) 0xFF141414.toInt() else 0xFFF2F2F7.toInt()
 
     fun dp(context: Context, value: Int): Int =
         TypedValue.applyDimension(
@@ -93,7 +105,7 @@ object OledGlassUi {
         textSize = 12f
         setTypeface(null, Typeface.NORMAL)
         setTextColor(accentColor)
-        background = roundedBox(context, 0x12FFFFFF, strokeColor = 0, radiusDp = 99, strokeDp = 0)
+        background = roundedBox(context, PILL_BG, strokeColor = 0, radiusDp = 99, strokeDp = 0)
         setPadding(dp(context, 10), dp(context, 5), dp(context, 10), dp(context, 5))
         layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -104,7 +116,7 @@ object OledGlassUi {
     fun updatePill(context: Context, pill: TextView, label: String, accentColor: Int) {
         pill.text = "● $label"
         pill.setTextColor(accentColor)
-        pill.background = roundedBox(context, 0x12FFFFFF, strokeColor = 0, radiusDp = 99, strokeDp = 0)
+        pill.background = roundedBox(context, PILL_BG, strokeColor = 0, radiusDp = 99, strokeDp = 0)
     }
 
     fun prominentButton(
@@ -217,7 +229,7 @@ object OledGlassUi {
             textSize = 14.5f
             isSingleLine = true
             inputType = inputTypeFlags
-            background = roundedBox(context, 0xFF141414.toInt(), BORDER_SUBTLE, radiusDp = 13)
+            background = roundedBox(context, INPUT_BG, BORDER_SUBTLE, radiusDp = 13)
             setPadding(dp(context, 14), dp(context, 12), dp(context, 14), dp(context, 12))
         }
         wrapper.addView(labelView)

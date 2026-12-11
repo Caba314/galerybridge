@@ -113,7 +113,7 @@ struct SettingsTabView: View {
                 }
             }
             .scrollContentBackground(.hidden)
-            .background(Color.black.ignoresSafeArea())
+            .background(Color.appBackground.ignoresSafeArea())
             .navigationTitle(L10n.t("Configuración", "Settings"))
         }
     }
@@ -384,7 +384,7 @@ private struct ConnectionSettingsView: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .background(Color.black.ignoresSafeArea())
+        .background(Color.appBackground.ignoresSafeArea())
         .navigationTitle(L10n.t("Local y remoto", "Local & Remote"))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
@@ -553,7 +553,7 @@ private struct AdvancedNetworkView: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .background(Color.black.ignoresSafeArea())
+        .background(Color.appBackground.ignoresSafeArea())
         .navigationTitle(L10n.t("IP y puerto avanzados", "Advanced IP & Port"))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
@@ -648,7 +648,7 @@ private struct LinkedDevicesView: View {
                 }
             }
             .scrollContentBackground(.hidden)
-            .background(Color.black.ignoresSafeArea())
+            .background(Color.appBackground.ignoresSafeArea())
             .navigationTitle(L10n.t("Dispositivos vinculados", "Linked Devices"))
             .navigationBarTitleDisplayMode(.inline)
         } else {
@@ -743,7 +743,7 @@ private struct TlsSecurityView: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .background(Color.black.ignoresSafeArea())
+        .background(Color.appBackground.ignoresSafeArea())
         .navigationTitle(L10n.t("Seguridad TLS", "TLS Security"))
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -784,7 +784,7 @@ private struct LegalAndLicensesView: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .background(Color.black.ignoresSafeArea())
+        .background(Color.appBackground.ignoresSafeArea())
         .navigationTitle(L10n.t("Privacidad y licencias", "Privacy & Licenses"))
         .navigationBarTitleDisplayMode(.inline)
     }

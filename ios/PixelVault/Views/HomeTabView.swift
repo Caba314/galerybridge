@@ -120,7 +120,7 @@ struct HomeTabView: View {
                     _ = await engine.checkPixelConnection()
                 }
             }
-            .background(Color.black.ignoresSafeArea())
+            .background(Color.appBackground.ignoresSafeArea())
             .navigationTitle(L10n.t("Inicio", "Home"))
         }
     }
@@ -141,7 +141,7 @@ struct HomeTabView: View {
                         .font(.title3.weight(.medium))
                         .foregroundStyle(isReachable ? .primary : .secondary)
                         .frame(width: 36, height: 36)
-                        .background(Color.white.opacity(0.06), in: Circle())
+                        .background(Color.appSubtleFill, in: Circle())
                         .symbolEffect(.pulse, isActive: engine.isSyncing || engine.isCheckingConnection)
 
                     VStack(alignment: .leading, spacing: 3) {
@@ -181,7 +181,7 @@ struct HomeTabView: View {
                             }
                         }
                         .frame(width: 32, height: 32)
-                        .background(Color.white.opacity(0.06), in: Circle())
+                        .background(Color.appSubtleFill, in: Circle())
                         .buttonStyle(.plain)
                         .disabled(engine.isCheckingConnection || connectionCheckDisabledReason != nil)
                         .accessibilityLabel(L10n.t("Comprobar conexión con el receptor", "Check receiver connection"))
@@ -201,7 +201,7 @@ struct HomeTabView: View {
                         .font(.title3.weight(.medium))
                         .foregroundStyle(.primary)
                         .frame(width: 38, height: 38)
-                        .background(Color.white.opacity(0.06), in: Circle())
+                        .background(Color.appSubtleFill, in: Circle())
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text(L10n.t("Sin dispositivo vinculado", "No paired device"))

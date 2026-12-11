@@ -296,9 +296,27 @@ class MainActivity : Activity() {
 
     @Suppress("DEPRECATION")
     private fun applyPureOledWindowChrome() {
+        OledGlassUi.syncTheme(this)
         window.statusBarColor = OledGlassUi.BG_PURE_BLACK
         window.navigationBarColor = OledGlassUi.BG_PURE_BLACK
         window.decorView.setBackgroundColor(OledGlassUi.BG_PURE_BLACK)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val mask = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            val appearance = if (OledGlassUi.isDark) 0 else mask
+            window.insetsController?.setSystemBarsAppearance(appearance, mask)
+        } else {
+            @Suppress("DEPRECATION")
+            var flags = window.decorView.systemUiVisibility
+            @Suppress("DEPRECATION")
+            flags = if (OledGlassUi.isDark) {
+                flags and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv() and View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR.inv()
+            } else {
+                flags or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            }
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = flags
+        }
     }
 
     // MARK: - Top-level Navigation Shell
