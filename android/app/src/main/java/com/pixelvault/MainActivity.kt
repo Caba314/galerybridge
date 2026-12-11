@@ -173,6 +173,47 @@ class MainActivity : Activity() {
                 ensureSenderStartup()
             }
         }
+        checkForAppUpdate()
+    }
+
+    private fun checkForAppUpdate() {
+        UpdateChecker.checkForUpdate(this) { info ->
+            if (isFinishing || isDestroyed) return@checkForUpdate
+            val notesBlock = if (info.releaseNotes.isNotBlank()) "\n\n${info.releaseNotes}" else ""
+            val message = L10n.t(
+                "Hay una nueva versión de GaleryBridge disponible.\n\n" +
+                    "Instalada: v${info.currentVersion}\n" +
+                    "Nueva: v${info.latestVersion}" +
+                    notesBlock +
+                    "\n\nToca «Descargar actualización» para obtener el APK oficial e instalarlo encima sin perder tu configuración.",
+                "A new version of GaleryBridge is available.\n\n" +
+                    "Installed: v${info.currentVersion}\n" +
+                    "Latest: v${info.latestVersion}" +
+                    notesBlock +
+                    "\n\nTap \"Download update\" to download the official APK and install it over your current app without losing settings.",
+            )
+            AlertDialog.Builder(this)
+                .setTitle(
+                    L10n.t(
+                        "Actualización disponible (v${info.latestVersion})",
+                        "Update available (v${info.latestVersion})",
+                    ),
+                )
+                .setMessage(message)
+                .setPositiveButton(L10n.t("Descargar actualización", "Download update")) { _, _ ->
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.downloadUrl)))
+                    } catch (_: Exception) {
+                        try {
+                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.releasePageUrl)))
+                        } catch (_: Exception) {}
+                    }
+                }
+                .setNegativeButton(L10n.t("Más tarde", "Later")) { _, _ ->
+                    UpdateChecker.dismissVersion(this, info.latestVersion)
+                }
+                .show()
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
