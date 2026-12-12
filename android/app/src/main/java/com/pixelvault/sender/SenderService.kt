@@ -333,6 +333,8 @@ class SenderService : Service() {
                 )
             }
 
+            val batchTotal = pending.size
+            var completedInBatch = 0
             var remaining = pending.size
             var consecutiveFailures = 0
             var pausedForWifi = false
@@ -353,16 +355,17 @@ class SenderService : Service() {
                         statusText = L10n.t("Enviando ${item.filename}...", "Sending ${item.filename}..."),
                     )
                 }
-                updateNotification(
-                    L10n.t(
-                        "Enviando ${item.filename} ($remaining restantes)",
-                        "Sending ${item.filename} ($remaining remaining)",
-                    )
+                updateLiveProgressNotification(
+                    filename = item.filename,
+                    completed = completedInBatch,
+                    total = batchTotal,
+                    routeLabel = endpoint.routeLabel,
                 )
 
                 when (uploadSingleMedia(creds, endpoint, item)) {
                     UploadOutcome.SUCCESS -> {
                         consecutiveFailures = 0
+                        completedInBatch++
                         remaining--
                         store.updateLiveStatus { it.copy(pendingCount = remaining) }
                     }
@@ -829,19 +832,50 @@ class SenderService : Service() {
             Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(this, CHANNEL_ID)
-        } else {
-            @Suppress("DEPRECATION")
-            Notification.Builder(this)
-        }
-        return builder
-            .setSmallIcon(android.R.drawable.ic_menu_upload)
-            .setContentTitle(L10n.t("GaleryBridge (Emisor)", "GaleryBridge (Sender)"))
-            .setContentText(text)
-            .setOngoing(true)
-            .setContentIntent(openIntent)
-            .build()
+        return com.pixelvault.LiveStatusNotificationHelper.buildLiveNotification(
+            context = this,
+            channelId = CHANNEL_ID,
+            smallIconRes = android.R.drawable.ic_menu_upload,
+            title = L10n.t("GaleryBridge (Emisor)", "GaleryBridge (Sender)"),
+            contentText = text,
+            contentIntent = openIntent,
+            isActiveTransfer = false,
+        )
+    }
+
+    private fun updateLiveProgressNotification(
+        filename: String,
+        completed: Int,
+        total: Int,
+        routeLabel: String,
+    ) {
+        if (isDestroyed) return
+        val openIntent = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val safeTotal = total.coerceAtLeast(1)
+        val safeCompleted = completed.coerceIn(0, safeTotal)
+        val pct = ((safeCompleted * 100) / safeTotal).coerceIn(0, 100)
+        val chip = "$safeCompleted/$safeTotal"
+        val notification = com.pixelvault.LiveStatusNotificationHelper.buildLiveNotification(
+            context = this,
+            channelId = CHANNEL_ID,
+            smallIconRes = android.R.drawable.ic_menu_upload,
+            title = L10n.t("GaleryBridge · Respaldando", "GaleryBridge · Backing up"),
+            contentText = "$filename · $routeLabel",
+            contentIntent = openIntent,
+            isActiveTransfer = true,
+            progressCurrent = safeCompleted,
+            progressMax = safeTotal,
+            indeterminate = false,
+            shortChipText = chip,
+            subText = "$chip · $pct%",
+        )
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.notify(NOTIFICATION_ID, notification)
     }
 
     private fun updateNotification(text: String) {

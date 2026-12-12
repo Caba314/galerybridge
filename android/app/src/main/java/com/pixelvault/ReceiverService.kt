@@ -536,19 +536,36 @@ class ReceiverService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        return Notification.Builder(this, CHANNEL_ID)
-            .setContentTitle(L10n.t("GaleryBridge activo", "GaleryBridge active"))
-            .setContentText(contentText)
-            .setSmallIcon(android.R.drawable.stat_sys_upload)
-            .setContentIntent(contentIntent)
-            .addAction(
-                Notification.Action.Builder(
-                    null,
-                    L10n.t("Detener", "Stop"),
-                    stopPendingIntent,
-                ).build(),
-            )
-            .setOngoing(true)
-            .build()
+        val snap = runCatching { store.getSnapshot() }.getOrNull()
+        val receiving = snap?.receivingCount ?: 0
+        val isReceiving = receiving > 0
+        val title = if (isReceiving) {
+            L10n.t("GaleryBridge · Recibiendo", "GaleryBridge · Receiving")
+        } else {
+            L10n.t("GaleryBridge activo", "GaleryBridge active")
+        }
+        val stopAction = Notification.Action.Builder(
+            null,
+            L10n.t("Detener", "Stop"),
+            stopPendingIntent,
+        ).build()
+
+        return LiveStatusNotificationHelper.buildLiveNotification(
+            context = this,
+            channelId = CHANNEL_ID,
+            smallIconRes = android.R.drawable.stat_sys_upload,
+            title = title,
+            contentText = contentText,
+            contentIntent = contentIntent,
+            isActiveTransfer = isReceiving,
+            indeterminate = isReceiving,
+            shortChipText = if (isReceiving) "↓$receiving" else null,
+            subText = if (isReceiving) {
+                L10n.t("$receiving en curso", "$receiving active")
+            } else {
+                null
+            },
+            action = stopAction,
+        )
     }
 }
