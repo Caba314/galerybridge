@@ -60,6 +60,19 @@ object DeviceRoleStore {
         prefs.edit().putString(KEY_DEVICE_ROLE, role.wireValue).apply()
     }
 
+    private const val KEY_ONBOARDING_COMPLETED = "onboarding_cards_completed_v1"
+
+    fun hasCompletedOnboarding(context: Context): Boolean {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_ONBOARDING_COMPLETED, false)) return true
+        return getRole(context) != null
+    }
+
+    fun setOnboardingCompleted(context: Context, completed: Boolean) {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit().putBoolean(KEY_ONBOARDING_COMPLETED, completed).apply()
+    }
+
     fun isReceiverManuallyStopped(context: Context): Boolean {
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         return prefs.getBoolean(KEY_RECEIVER_MANUALLY_STOPPED, false)

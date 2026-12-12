@@ -405,6 +405,8 @@ class MainActivity : Activity() {
         buildCurrentModeUI()
     }
 
+    private var onboardingCardIndex: Int = 0
+
     private fun buildCurrentModeUI() {
         rootContainer.removeAllViews()
         tabViews.clear()
@@ -413,7 +415,11 @@ class MainActivity : Activity() {
 
         val role = currentRole
         if (role == null) {
-            rootContainer.addView(buildRoleOnboardingView())
+            if (!DeviceRoleStore.hasCompletedOnboarding(this)) {
+                rootContainer.addView(buildOnboardingCardsView())
+            } else {
+                rootContainer.addView(buildRoleOnboardingView())
+            }
             return
         }
 
@@ -626,6 +632,246 @@ class MainActivity : Activity() {
         }
 
         renderActiveScreen()
+    }
+
+    private data class OnboardingCardData(
+        val badge: String,
+        val title: String,
+        val subtitle: String,
+        val highlights: List<String>,
+        val accentColor: Int,
+    )
+
+    private fun buildOnboardingCardsView(): View {
+        val cards = listOf(
+            OnboardingCardData(
+                badge = L10n.t("1 de 4 · Sin pérdida", "1 of 4 · Lossless"),
+                title = L10n.t("Tu galería en calidad 100% original", "Your gallery in 100% original quality"),
+                subtitle = L10n.t(
+                    "GaleryBridge transfiere tus fotos y videos directamente entre tus dispositivos sin compresión.",
+                    "GaleryBridge transfers your photos and videos straight between your devices with zero compression.",
+                ),
+                highlights = listOf(
+                    L10n.t("• Conserva resolución, metadatos y formato original.", "• Preserves full resolution, metadata, and original format."),
+                    L10n.t("• Funciona entre iPhone, iPad y Android.", "• Works seamlessly across iPhone, iPad, and Android."),
+                    L10n.t("• Verificación SHA-256 en cada archivo.", "• SHA-256 integrity verification on every file."),
+                ),
+                accentColor = OledGlassUi.ACCENT_CYAN,
+            ),
+            OnboardingCardData(
+                badge = L10n.t("2 de 4 · Gratis o Pro", "2 of 4 · Free or Pro"),
+                title = L10n.t("Wi-Fi local gratis o respaldo Pro 24/7", "Free local Wi-Fi or 24/7 Pro backup"),
+                subtitle = L10n.t(
+                    "Elige el modo que mejor se adapte a tu rutina diaria.",
+                    "Choose the mode that fits your daily workflow.",
+                ),
+                highlights = listOf(
+                    L10n.t("• Plan Gratis: Wi-Fi local ilimitado con ambos dispositivos abiertos y activos.", "• Free Plan: unlimited local Wi-Fi while both devices stay open and awake."),
+                    L10n.t("• Plan Pro: respaldo automático 24/7 en segundo plano y sin anuncios.", "• Pro Plan: automatic 24/7 background backup with zero ads."),
+                    L10n.t("• Fuera de casa con Relay E2EE incluido o tu propia red Tailscale.", "• Away from home via built-in E2EE Relay or your own Tailscale network."),
+                ),
+                accentColor = OledGlassUi.ACCENT_GREEN,
+            ),
+            OnboardingCardData(
+                badge = L10n.t("3 de 4 · Privacidad", "3 of 4 · Privacy"),
+                title = L10n.t("Cifrado Zero-Knowledge y control total", "Zero-Knowledge encryption & full control"),
+                subtitle = L10n.t(
+                    "Tus recuerdos nunca se almacenan ni se ven en servidores de terceros.",
+                    "Your memories are never stored or readable on third-party servers.",
+                ),
+                highlights = listOf(
+                    L10n.t("• Túnel TLS con certificado verificado y cifrado AES-256-GCM.", "• Pinned TLS tunnel with AES-256-GCM end-to-end encryption."),
+                    L10n.t("• Sin cuentas obligatorias ni rastreo de tu galería.", "• No required accounts and zero gallery tracking."),
+                    L10n.t("• Limpieza automática configurable para no llenar tu receptor.", "• Configurable auto-cleanup so your receiver never fills up."),
+                ),
+                accentColor = OledGlassUi.ACCENT_CYAN,
+            ),
+            OnboardingCardData(
+                badge = L10n.t("4 de 4 · Listo", "4 of 4 · Ready"),
+                title = L10n.t("Configura tu dispositivo en segundos", "Set up your device in seconds"),
+                subtitle = L10n.t(
+                    "En el siguiente paso elegirás si este Android será tu Receptor (recibe fotos) o Emisor (envía fotos).",
+                    "Next, you'll choose whether this Android acts as a Receiver (receives photos) or Sender (sends photos).",
+                ),
+                highlights = listOf(
+                    L10n.t("• Vinculación rápida por código QR o código de 6 dígitos.", "• Fast pairing with QR code or 6-digit code."),
+                    L10n.t("• Progreso en vivo compatible con Live Updates, Now Bar y Super Island.", "• Live progress compatible with Live Updates, Now Bar, and Super Island."),
+                ),
+                accentColor = OledGlassUi.ACCENT_GREEN,
+            ),
+        )
+
+        val idx = onboardingCardIndex.coerceIn(0, cards.lastIndex)
+        val current = cards[idx]
+        val expanded = isExpandedWidth()
+
+        val root = ScrollView(this).apply {
+            setBackgroundColor(OledGlassUi.BG_PURE_BLACK)
+            isFillViewport = true
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+            )
+        }
+
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(
+                OledGlassUi.dp(this@MainActivity, 20),
+                OledGlassUi.dp(this@MainActivity, 24),
+                OledGlassUi.dp(this@MainActivity, 20),
+                OledGlassUi.dp(this@MainActivity, 28),
+            )
+            layoutParams = if (expanded) {
+                FrameLayout.LayoutParams(
+                    OledGlassUi.dp(this@MainActivity, 540),
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    Gravity.CENTER,
+                )
+            } else {
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                )
+            }
+        }
+
+        // Top bar: brand + Skip button
+        val topRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                bottomMargin = OledGlassUi.dp(this@MainActivity, 18)
+            }
+        }
+        topRow.addView(TextView(this).apply {
+            text = "GaleryBridge"
+            textSize = 22f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(OledGlassUi.TEXT_PRIMARY)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        if (idx < cards.lastIndex) {
+            topRow.addView(TextView(this).apply {
+                text = L10n.t("Saltar", "Skip")
+                textSize = 14f
+                setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL))
+                setTextColor(OledGlassUi.ACCENT_CYAN)
+                setPadding(
+                    OledGlassUi.dp(this@MainActivity, 12),
+                    OledGlassUi.dp(this@MainActivity, 8),
+                    OledGlassUi.dp(this@MainActivity, 4),
+                    OledGlassUi.dp(this@MainActivity, 8),
+                )
+                setOnClickListener {
+                    DeviceRoleStore.setOnboardingCompleted(this@MainActivity, true)
+                    buildCurrentModeUI()
+                }
+            })
+        }
+        col.addView(topRow)
+
+        // Main Feature Card
+        val card = OledGlassUi.glassCard(this, paddingDp = 22)
+        card.addView(OledGlassUi.statusPill(this, current.badge, current.accentColor))
+        card.addView(TextView(this).apply {
+            text = current.title
+            textSize = 23f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(OledGlassUi.TEXT_PRIMARY)
+            setPadding(0, OledGlassUi.dp(this@MainActivity, 14), 0, OledGlassUi.dp(this@MainActivity, 8))
+        })
+        card.addView(OledGlassUi.bodyText(this, current.subtitle, OledGlassUi.TEXT_SECONDARY, 14.5f))
+        card.addView(OledGlassUi.hairlineDivider(this))
+        for (line in current.highlights) {
+            card.addView(OledGlassUi.bodyText(this, line, OledGlassUi.TEXT_PRIMARY, 14f).apply {
+                setPadding(0, OledGlassUi.dp(this@MainActivity, 4), 0, OledGlassUi.dp(this@MainActivity, 4))
+            })
+        }
+        col.addView(card)
+
+        // Page indicator dots
+        val dotsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, OledGlassUi.dp(this@MainActivity, 8), 0, OledGlassUi.dp(this@MainActivity, 16))
+        }
+        for (i in cards.indices) {
+            val active = i == idx
+            dotsRow.addView(View(this).apply {
+                background = OledGlassUi.roundedBox(
+                    this@MainActivity,
+                    if (active) OledGlassUi.ACCENT_CYAN else OledGlassUi.BORDER_SUBTLE,
+                    strokeColor = 0,
+                    radiusDp = 99,
+                    strokeDp = 0,
+                )
+                layoutParams = LinearLayout.LayoutParams(
+                    OledGlassUi.dp(this@MainActivity, if (active) 24 else 8),
+                    OledGlassUi.dp(this@MainActivity, 8),
+                ).apply {
+                    marginStart = OledGlassUi.dp(this@MainActivity, 4)
+                    marginEnd = OledGlassUi.dp(this@MainActivity, 4)
+                }
+            })
+        }
+        col.addView(dotsRow)
+
+        // Navigation buttons
+        if (idx < cards.lastIndex) {
+            col.addView(OledGlassUi.prominentButton(this, L10n.t("Siguiente", "Next"), OledGlassUi.ACCENT_CYAN) {
+                onboardingCardIndex = (idx + 1).coerceAtMost(cards.lastIndex)
+                buildCurrentModeUI()
+            })
+        } else {
+            col.addView(OledGlassUi.prominentButton(this, L10n.t("Comenzar", "Get Started"), OledGlassUi.ACCENT_GREEN) {
+                DeviceRoleStore.setOnboardingCompleted(this, true)
+                buildCurrentModeUI()
+            })
+            val legalLinks = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                setPadding(0, OledGlassUi.dp(this@MainActivity, 12), 0, 0)
+            }
+            legalLinks.addView(TextView(this).apply {
+                text = L10n.t("Términos de Servicio", "Terms of Service")
+                textSize = 12.5f
+                setTextColor(OledGlassUi.ACCENT_CYAN)
+                setPadding(OledGlassUi.dp(this@MainActivity, 8), OledGlassUi.dp(this@MainActivity, 4), OledGlassUi.dp(this@MainActivity, 8), OledGlassUi.dp(this@MainActivity, 4))
+                setOnClickListener {
+                    runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://caba314.github.io/galerybridge/terms.html"))) }
+                }
+            })
+            legalLinks.addView(TextView(this).apply {
+                text = "·"
+                textSize = 12.5f
+                setTextColor(OledGlassUi.TEXT_MUTED)
+            })
+            legalLinks.addView(TextView(this).apply {
+                text = L10n.t("Política de Privacidad", "Privacy Policy")
+                textSize = 12.5f
+                setTextColor(OledGlassUi.ACCENT_CYAN)
+                setPadding(OledGlassUi.dp(this@MainActivity, 8), OledGlassUi.dp(this@MainActivity, 4), OledGlassUi.dp(this@MainActivity, 8), OledGlassUi.dp(this@MainActivity, 4))
+                setOnClickListener {
+                    runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://caba314.github.io/galerybridge/privacy.html"))) }
+                }
+            })
+            col.addView(legalLinks)
+        }
+
+        if (idx > 0) {
+            col.addView(OledGlassUi.glassButton(this, L10n.t("Anterior", "Back")) {
+                onboardingCardIndex = (idx - 1).coerceAtLeast(0)
+                buildCurrentModeUI()
+            })
+        }
+
+        root.addView(col)
+        return root
     }
 
     private fun clearInputFocus() {
