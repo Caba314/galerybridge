@@ -176,6 +176,7 @@ final class SyncEngine: ObservableObject {
     private var isBackgroundTransferMode: Bool = false
     private var isBackgroundRefilling: Bool = false
     private var liveActivity: Activity<PixelVaultSyncAttributes>?
+    private var liveActivityDismissTask: Task<Void, Never>?
     private var currentSyncUpcomingFilenames: [String] = []
     private var currentSyncTotalFiles: Int = 0
     private var currentSyncCompletedFiles: Int = 0
@@ -377,11 +378,11 @@ final class SyncEngine: ObservableObject {
                     lastError = nil
                 }
                 if !Activity<PixelVaultSyncAttributes>.activities.isEmpty || liveActivity != nil {
-                    await reconcileLiveActivityState(lastCompletedFilename: nil, routeLabel: currentSyncRouteLabel)
+                    await dismissAllLiveActivitiesImmediately()
                 }
                 await triggerAutoDeletePromptIfNeeded()
             } else if !isForegroundSyncActive && finalActiveBgIds.isEmpty && (!Activity<PixelVaultSyncAttributes>.activities.isEmpty || liveActivity != nil) && !autoSyncEnabled {
-                await reconcileLiveActivityState(lastCompletedFilename: nil, routeLabel: currentSyncRouteLabel)
+                await dismissAllLiveActivitiesImmediately()
             }
 
             if autoSyncEnabled && pendingCount > 0 {
@@ -390,7 +391,7 @@ final class SyncEngine: ObservableObject {
                 Task { _ = await self.checkPixelConnection() }
             }
         } else if !Activity<PixelVaultSyncAttributes>.activities.isEmpty || liveActivity != nil {
-            await reconcileLiveActivityState(lastCompletedFilename: nil, routeLabel: currentSyncRouteLabel)
+            await dismissAllLiveActivitiesImmediately()
         }
     }
 
@@ -405,7 +406,12 @@ final class SyncEngine: ObservableObject {
             && (authorizationStatus == .authorized || authorizationStatus == .limited)
             && (isForegroundSyncActive || activeBgCount > 0 || (autoSyncEnabled && pendingCount > 0))
 
-        guard shouldContinueInBackground else { return }
+        guard shouldContinueInBackground else {
+            if !Activity<PixelVaultSyncAttributes>.activities.isEmpty || liveActivity != nil {
+                await dismissAllLiveActivitiesImmediately()
+            }
+            return
+        }
 
         scheduleBackgroundProcessingIfNeeded()
 
@@ -1194,6 +1200,9 @@ final class SyncEngine: ObservableObject {
             await inventoryStore.removeItems(photoLibraryAssetIds: eligiblePhotoIds)
             items = await inventoryStore.allItems()
             publishWidgetSnapshot()
+            if !isForegroundSyncActive && BackgroundTransferCoordinator.shared.activeAssetIds().isEmpty {
+                await dismissAllLiveActivitiesImmediately()
+            }
             return true
         }
 
@@ -1206,6 +1215,9 @@ final class SyncEngine: ObservableObject {
             items = await inventoryStore.allItems()
             statusMessage = "Se eliminaron \(assetsToDelete.count) elementos ya recibidos en el receptor."
             publishWidgetSnapshot()
+            if !isForegroundSyncActive && BackgroundTransferCoordinator.shared.activeAssetIds().isEmpty {
+                await dismissAllLiveActivitiesImmediately()
+            }
             return true
         } catch {
             let nsErr = error as NSError
@@ -3447,8 +3459,20 @@ final class SyncEngine: ObservableObject {
             return
         }
 
-        if let existing = liveActivity ?? Activity<PixelVaultSyncAttributes>.activities.first {
+        liveActivityDismissTask?.cancel()
+        liveActivityDismissTask = nil
+
+        if let tracked = liveActivity, tracked.activityState != .active {
+            liveActivity = nil
+        }
+
+        let activeActivities = Activity<PixelVaultSyncAttributes>.activities.filter { $0.activityState == .active }
+        if let existing = liveActivity ?? activeActivities.first {
             liveActivity = existing
+            // Clean up any accidental duplicate activities.
+            for extra in activeActivities where extra.id != existing.id {
+                await extra.end(nil, dismissalPolicy: .immediate)
+            }
             if !force, Date().timeIntervalSince(lastLiveActivityUpdateAt) < 0.45 {
                 return
             }
@@ -3464,7 +3488,7 @@ final class SyncEngine: ObservableObject {
                 waitAttempts += 1
                 try? await Task.sleep(nanoseconds: 50_000_000)
             }
-            if let existing = liveActivity ?? Activity<PixelVaultSyncAttributes>.activities.first {
+            if let existing = Activity<PixelVaultSyncAttributes>.activities.first(where: { $0.activityState == .active }) {
                 liveActivity = existing
                 let content = ActivityContent(state: state, staleDate: Date().addingTimeInterval(1800))
                 await existing.update(content)
@@ -3502,6 +3526,9 @@ final class SyncEngine: ObservableObject {
         routeLabel: String,
         errorMessage: String?
     ) async {
+        liveActivityDismissTask?.cancel()
+        liveActivityDismissTask = nil
+
         var targets = Activity<PixelVaultSyncAttributes>.activities
         if let tracked = liveActivity, !targets.contains(where: { $0.id == tracked.id }) {
             targets.append(tracked)
@@ -3522,9 +3549,64 @@ final class SyncEngine: ObservableObject {
             errorMessage: errorMessage
         )
         let content = ActivityContent(state: state, staleDate: nil)
+        currentSyncCompletedFiles = 0
+        currentSyncTotalFiles = 0
+        currentSyncUpcomingFilenames = []
+        lastLiveActivityUpdateAt = Date()
+
+        guard !targets.isEmpty else {
+            liveActivity = nil
+            return
+        }
+
+        if UIApplication.shared.applicationState != .active {
+            for target in targets {
+                await target.end(content, dismissalPolicy: .immediate)
+                print("[LiveActivity] Ended immediately (background) id=\(target.id) title=\(title)")
+            }
+            liveActivity = nil
+            return
+        }
+
+        // Show completion briefly in foreground, then force immediate dismissal so iOS never leaves it stuck.
+        for target in targets where target.activityState == .active {
+            await target.update(content)
+        }
+        let targetIds = Set(targets.map(\.id))
+        liveActivityDismissTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                guard let self else { return }
+                guard !self.isForegroundSyncActive && BackgroundTransferCoordinator.shared.activeAssetIds().isEmpty else {
+                    return
+                }
+                Task {
+                    let currentTargets = Activity<PixelVaultSyncAttributes>.activities.filter { targetIds.contains($0.id) }
+                    for target in currentTargets {
+                        await target.end(content, dismissalPolicy: .immediate)
+                        print("[LiveActivity] Ended immediately after brief completion id=\(target.id) title=\(title)")
+                    }
+                    if let tracked = self.liveActivity, targetIds.contains(tracked.id) {
+                        await tracked.end(content, dismissalPolicy: .immediate)
+                        self.liveActivity = nil
+                    }
+                }
+            }
+        }
+    }
+
+    private func dismissAllLiveActivitiesImmediately() async {
+        liveActivityDismissTask?.cancel()
+        liveActivityDismissTask = nil
+
+        var targets = Activity<PixelVaultSyncAttributes>.activities
+        if let tracked = liveActivity, !targets.contains(where: { $0.id == tracked.id }) {
+            targets.append(tracked)
+        }
         for target in targets {
-            await target.end(content, dismissalPolicy: .after(Date().addingTimeInterval(20)))
-            print("[LiveActivity] Ended id=\(target.id) title=\(title)")
+            await target.end(nil, dismissalPolicy: .immediate)
+            print("[LiveActivity] Dismissed immediately id=\(target.id)")
         }
         liveActivity = nil
         currentSyncCompletedFiles = 0
