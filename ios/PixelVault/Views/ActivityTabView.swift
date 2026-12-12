@@ -130,6 +130,8 @@ struct ActivityTabView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
+                .frame(maxWidth: 720)
+                .frame(maxWidth: .infinity)
             }
             .refreshable {
                 await engine.scanPhotoLibrary()

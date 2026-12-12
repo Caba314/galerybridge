@@ -111,6 +111,8 @@ struct HomeTabView: View {
                 }
                 .padding(.horizontal, 18)
                 .padding(.vertical, 14)
+                .frame(maxWidth: 720)
+                .frame(maxWidth: .infinity)
             }
             .refreshable {
                 if engine.authorizationStatus == .authorized || engine.authorizationStatus == .limited {

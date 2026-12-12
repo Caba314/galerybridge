@@ -392,7 +392,18 @@ class MainActivity : Activity() {
         }
     }
 
-    // MARK: - Top-level Navigation Shell
+    // MARK: - Top-level Navigation Shell (Adaptive Phone / Tablet / Foldable)
+
+    private fun isExpandedWidth(): Boolean =
+        resources.configuration.screenWidthDp >= 600
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        OledGlassUi.syncTheme(this)
+        applyPureOledWindowChrome()
+        rootContainer.setBackgroundColor(OledGlassUi.BG_PURE_BLACK)
+        buildCurrentModeUI()
+    }
 
     private fun buildCurrentModeUI() {
         rootContainer.removeAllViews()
@@ -406,101 +417,29 @@ class MainActivity : Activity() {
             return
         }
 
-        val shell = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(OledGlassUi.BG_PURE_BLACK)
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT,
-            )
-        }
-
-        // Top Bar
-        val topBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(OledGlassUi.BG_PURE_BLACK)
-            setPadding(
-                OledGlassUi.dp(this@MainActivity, 20),
-                OledGlassUi.dp(this@MainActivity, 18),
-                OledGlassUi.dp(this@MainActivity, 20),
-                OledGlassUi.dp(this@MainActivity, 10),
-            )
-        }
-        val titleView = TextView(this).apply {
-            text = "GaleryBridge"
-            textSize = 26f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(OledGlassUi.TEXT_PRIMARY)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        val rolePill = OledGlassUi.statusPill(
-            this,
-            if (role == AppRole.RECEIVER) L10n.t("Receptor", "Receiver") else L10n.t("Emisor", "Sender"),
-            if (role == AppRole.RECEIVER) OledGlassUi.ACCENT_GREEN else OledGlassUi.ACCENT_CYAN,
-        )
-        headerTitleView = titleView
-        headerRolePill = rolePill
-        topBar.addView(titleView)
-        topBar.addView(rolePill)
-        shell.addView(topBar)
-
-        // Content ScrollView
-        val contentCol = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(OledGlassUi.BG_PURE_BLACK)
-            setPadding(
-                OledGlassUi.dp(this@MainActivity, 16),
-                OledGlassUi.dp(this@MainActivity, 4),
-                OledGlassUi.dp(this@MainActivity, 16),
-                OledGlassUi.dp(this@MainActivity, 24),
-            )
-        }
-        val scroller = ScrollView(this).apply {
-            setBackgroundColor(OledGlassUi.BG_PURE_BLACK)
-            isFillViewport = true
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                0,
-                1f,
-            )
-            addView(contentCol)
-        }
-        scrollView = scroller
-        tabContentContainer = contentCol
-        shell.addView(scroller)
-
-        // Bottom Tab Bar (pure OLED black with subtle top divider)
-        shell.addView(View(this).apply {
-            setBackgroundColor(OledGlassUi.BORDER_SUBTLE)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                OledGlassUi.dp(this@MainActivity, 1),
-            )
-        })
-        val tabBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setBackgroundColor(OledGlassUi.SURFACE_CARD)
-            setPadding(
-                OledGlassUi.dp(this@MainActivity, 8),
-                OledGlassUi.dp(this@MainActivity, 10),
-                OledGlassUi.dp(this@MainActivity, 8),
-                OledGlassUi.dp(this@MainActivity, 12),
-            )
-        }
+        val expanded = isExpandedWidth()
         val tabs = listOf(
             Triple(AppTab.HOME, L10n.t("Inicio", "Home"), R.drawable.ic_nav_home),
             Triple(AppTab.ACTIVITY, L10n.t("Actividad", "Activity"), R.drawable.ic_nav_activity),
             Triple(AppTab.SETTINGS, L10n.t("Configuración", "Settings"), R.drawable.ic_nav_settings),
         )
-        for ((tab, label, iconRes) in tabs) {
+
+        fun buildNavItem(tab: AppTab, label: String, iconRes: Int, verticalRail: Boolean): LinearLayout {
             val itemContainer = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
                 isClickable = true
                 isFocusable = true
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                layoutParams = if (verticalRail) {
+                    LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                    ).apply {
+                        bottomMargin = OledGlassUi.dp(this@MainActivity, 16)
+                    }
+                } else {
+                    LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                }
                 setOnClickListener {
                     if (selectedTab != tab) {
                         selectedTab = tab
@@ -512,7 +451,7 @@ class MainActivity : Activity() {
             }
             val iconPill = FrameLayout(this).apply {
                 layoutParams = LinearLayout.LayoutParams(
-                    OledGlassUi.dp(this@MainActivity, 64),
+                    OledGlassUi.dp(this@MainActivity, if (verticalRail) 56 else 64),
                     OledGlassUi.dp(this@MainActivity, 32),
                 )
             }
@@ -536,11 +475,156 @@ class MainActivity : Activity() {
             itemContainer.addView(iconPill)
             itemContainer.addView(labelView)
             tabViews[tab] = NavTabViews(iconPill, iconView, labelView)
-            tabBar.addView(itemContainer)
+            return itemContainer
         }
-        shell.addView(tabBar)
 
-        rootContainer.addView(shell)
+        // Top Bar
+        val topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(OledGlassUi.BG_PURE_BLACK)
+            setPadding(
+                OledGlassUi.dp(this@MainActivity, if (expanded) 28 else 20),
+                OledGlassUi.dp(this@MainActivity, 18),
+                OledGlassUi.dp(this@MainActivity, if (expanded) 28 else 20),
+                OledGlassUi.dp(this@MainActivity, 10),
+            )
+        }
+        val titleView = TextView(this).apply {
+            text = "GaleryBridge"
+            textSize = if (expanded) 28f else 26f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(OledGlassUi.TEXT_PRIMARY)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val rolePill = OledGlassUi.statusPill(
+            this,
+            if (role == AppRole.RECEIVER) L10n.t("Receptor", "Receiver") else L10n.t("Emisor", "Sender"),
+            if (role == AppRole.RECEIVER) OledGlassUi.ACCENT_GREEN else OledGlassUi.ACCENT_CYAN,
+        )
+        headerTitleView = titleView
+        headerRolePill = rolePill
+        topBar.addView(titleView)
+        topBar.addView(rolePill)
+
+        // Content ScrollView (centered 680dp column on tablets/foldables)
+        val contentCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(OledGlassUi.BG_PURE_BLACK)
+            setPadding(
+                OledGlassUi.dp(this@MainActivity, 16),
+                OledGlassUi.dp(this@MainActivity, 4),
+                OledGlassUi.dp(this@MainActivity, 16),
+                OledGlassUi.dp(this@MainActivity, 24),
+            )
+            layoutParams = if (expanded) {
+                val maxWidthPx = OledGlassUi.dp(this@MainActivity, 680)
+                val availPx = OledGlassUi.dp(this@MainActivity, (resources.configuration.screenWidthDp - 96).coerceAtLeast(360))
+                FrameLayout.LayoutParams(
+                    minOf(maxWidthPx, availPx),
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    Gravity.CENTER_HORIZONTAL,
+                )
+            } else {
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                )
+            }
+        }
+        val scroller = ScrollView(this).apply {
+            setBackgroundColor(OledGlassUi.BG_PURE_BLACK)
+            isFillViewport = true
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                0,
+                1f,
+            )
+            addView(contentCol)
+        }
+        scrollView = scroller
+        tabContentContainer = contentCol
+
+        val mainColumn = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(OledGlassUi.BG_PURE_BLACK)
+            layoutParams = if (expanded) {
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
+            } else {
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                )
+            }
+            addView(topBar)
+            addView(scroller)
+        }
+
+        if (expanded) {
+            // Tablet / Foldable Material 3 Navigation Rail on the left
+            val expandedShell = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setBackgroundColor(OledGlassUi.BG_PURE_BLACK)
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                )
+            }
+            val navRail = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                setBackgroundColor(OledGlassUi.SURFACE_CARD)
+                setPadding(
+                    OledGlassUi.dp(this@MainActivity, 8),
+                    OledGlassUi.dp(this@MainActivity, 24),
+                    OledGlassUi.dp(this@MainActivity, 8),
+                    OledGlassUi.dp(this@MainActivity, 16),
+                )
+                layoutParams = LinearLayout.LayoutParams(
+                    OledGlassUi.dp(this@MainActivity, 88),
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                )
+            }
+            for ((tab, label, iconRes) in tabs) {
+                navRail.addView(buildNavItem(tab, label, iconRes, verticalRail = true))
+            }
+            expandedShell.addView(navRail)
+            expandedShell.addView(View(this).apply {
+                setBackgroundColor(OledGlassUi.BORDER_SUBTLE)
+                layoutParams = LinearLayout.LayoutParams(
+                    OledGlassUi.dp(this@MainActivity, 1),
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                )
+            })
+            expandedShell.addView(mainColumn)
+            rootContainer.addView(expandedShell)
+        } else {
+            // Phone Material 3 Bottom NavigationBar
+            mainColumn.addView(View(this).apply {
+                setBackgroundColor(OledGlassUi.BORDER_SUBTLE)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    OledGlassUi.dp(this@MainActivity, 1),
+                )
+            })
+            val tabBar = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                setBackgroundColor(OledGlassUi.SURFACE_CARD)
+                setPadding(
+                    OledGlassUi.dp(this@MainActivity, 8),
+                    OledGlassUi.dp(this@MainActivity, 10),
+                    OledGlassUi.dp(this@MainActivity, 8),
+                    OledGlassUi.dp(this@MainActivity, 12),
+                )
+            }
+            for ((tab, label, iconRes) in tabs) {
+                tabBar.addView(buildNavItem(tab, label, iconRes, verticalRail = false))
+            }
+            mainColumn.addView(tabBar)
+            rootContainer.addView(mainColumn)
+        }
+
         renderActiveScreen()
     }
 

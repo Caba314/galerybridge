@@ -200,6 +200,7 @@ struct DashboardView: View {
             .tag(PixelVaultTab.settings)
         }
         .tint(.blue)
+        .modifier(AdaptiveSidebarTabStyle())
         .task {
             if let update = await AppUpdateChecker.checkForUpdate(), activeAlert == nil {
                 activeAlert = .update(update)
@@ -269,6 +270,16 @@ struct DashboardView: View {
                     ),
                 )
             }
+        }
+    }
+}
+
+private struct AdaptiveSidebarTabStyle: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.tabViewStyle(.sidebarAdaptable)
+        } else {
+            content
         }
     }
 }
