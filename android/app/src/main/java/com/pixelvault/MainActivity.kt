@@ -634,6 +634,8 @@ class MainActivity : Activity() {
         renderActiveScreen()
     }
 
+    private var onboardingSelectedPlan: Int = 0 // 0 = Pro Yearly, 1 = Pro Monthly, 2 = Free
+
     private data class OnboardingCardData(
         val badge: String,
         val title: String,
@@ -643,7 +645,7 @@ class MainActivity : Activity() {
     )
 
     private fun buildOnboardingCardsView(): View {
-        val cards = listOf(
+        val infoCards = listOf(
             OnboardingCardData(
                 badge = L10n.t("1 de 4 · Sin pérdida", "1 of 4 · Lossless"),
                 title = L10n.t("Tu galería en calidad 100% original", "Your gallery in 100% original quality"),
@@ -659,21 +661,7 @@ class MainActivity : Activity() {
                 accentColor = OledGlassUi.ACCENT_CYAN,
             ),
             OnboardingCardData(
-                badge = L10n.t("2 de 4 · Gratis o Pro", "2 of 4 · Free or Pro"),
-                title = L10n.t("Wi-Fi local gratis o respaldo Pro 24/7", "Free local Wi-Fi or 24/7 Pro backup"),
-                subtitle = L10n.t(
-                    "Elige el modo que mejor se adapte a tu rutina diaria.",
-                    "Choose the mode that fits your daily workflow.",
-                ),
-                highlights = listOf(
-                    L10n.t("• Plan Gratis: Wi-Fi local ilimitado con ambos dispositivos abiertos y activos.", "• Free Plan: unlimited local Wi-Fi while both devices stay open and awake."),
-                    L10n.t("• Plan Pro: respaldo automático 24/7 en segundo plano y sin anuncios.", "• Pro Plan: automatic 24/7 background backup with zero ads."),
-                    L10n.t("• Fuera de casa con Relay E2EE incluido o tu propia red Tailscale.", "• Away from home via built-in E2EE Relay or your own Tailscale network."),
-                ),
-                accentColor = OledGlassUi.ACCENT_GREEN,
-            ),
-            OnboardingCardData(
-                badge = L10n.t("3 de 4 · Privacidad", "3 of 4 · Privacy"),
+                badge = L10n.t("2 de 4 · Privacidad", "2 of 4 · Privacy"),
                 title = L10n.t("Cifrado Zero-Knowledge y control total", "Zero-Knowledge encryption & full control"),
                 subtitle = L10n.t(
                     "Tus recuerdos nunca se almacenan ni se ven en servidores de terceros.",
@@ -687,22 +675,23 @@ class MainActivity : Activity() {
                 accentColor = OledGlassUi.ACCENT_CYAN,
             ),
             OnboardingCardData(
-                badge = L10n.t("4 de 4 · Listo", "4 of 4 · Ready"),
-                title = L10n.t("Configura tu dispositivo en segundos", "Set up your device in seconds"),
+                badge = L10n.t("3 de 4 · Rápido", "3 of 4 · Fast setup"),
+                title = L10n.t("Configura y vincula en segundos", "Set up & pair in seconds"),
                 subtitle = L10n.t(
-                    "En el siguiente paso elegirás si este Android será tu Receptor (recibe fotos) o Emisor (envía fotos).",
-                    "Next, you'll choose whether this Android acts as a Receiver (receives photos) or Sender (sends photos).",
+                    "Usa tu Android como Receptor o Emisor y conéctalo con código QR o 6 dígitos.",
+                    "Use your Android as a Receiver or Sender and connect via QR code or 6-digit code.",
                 ),
                 highlights = listOf(
-                    L10n.t("• Vinculación rápida por código QR o código de 6 dígitos.", "• Fast pairing with QR code or 6-digit code."),
                     L10n.t("• Progreso en vivo compatible con Live Updates, Now Bar y Super Island.", "• Live progress compatible with Live Updates, Now Bar, and Super Island."),
+                    L10n.t("• Interfaz adaptativa para teléfonos, tablets y plegables.", "• Adaptive interface for phones, tablets, and foldables."),
+                    L10n.t("• Conecta fuera de casa con Relay E2EE o tu propia red Tailscale.", "• Connect away from home with E2EE Relay or your own Tailscale network."),
                 ),
-                accentColor = OledGlassUi.ACCENT_GREEN,
+                accentColor = OledGlassUi.ACCENT_CYAN,
             ),
         )
 
-        val idx = onboardingCardIndex.coerceIn(0, cards.lastIndex)
-        val current = cards[idx]
+        val totalPages = 4
+        val idx = onboardingCardIndex.coerceIn(0, totalPages - 1)
         val expanded = isExpandedWidth()
 
         val root = ScrollView(this).apply {
@@ -737,7 +726,7 @@ class MainActivity : Activity() {
             }
         }
 
-        // Top bar: brand + Skip button
+        // Top bar: brand + Skip to plan selector
         val topRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -755,7 +744,7 @@ class MainActivity : Activity() {
             setTextColor(OledGlassUi.TEXT_PRIMARY)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         })
-        if (idx < cards.lastIndex) {
+        if (idx < totalPages - 1) {
             topRow.addView(TextView(this).apply {
                 text = L10n.t("Saltar", "Skip")
                 textSize = 14f
@@ -768,29 +757,123 @@ class MainActivity : Activity() {
                     OledGlassUi.dp(this@MainActivity, 8),
                 )
                 setOnClickListener {
-                    DeviceRoleStore.setOnboardingCompleted(this@MainActivity, true)
+                    onboardingCardIndex = totalPages - 1
                     buildCurrentModeUI()
                 }
             })
         }
         col.addView(topRow)
 
-        // Main Feature Card
+        // Main Card (Info cards 0..2 or Interactive Plan Selector card 3)
         val card = OledGlassUi.glassCard(this, paddingDp = 22)
-        card.addView(OledGlassUi.statusPill(this, current.badge, current.accentColor))
-        card.addView(TextView(this).apply {
-            text = current.title
-            textSize = 23f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(OledGlassUi.TEXT_PRIMARY)
-            setPadding(0, OledGlassUi.dp(this@MainActivity, 14), 0, OledGlassUi.dp(this@MainActivity, 8))
-        })
-        card.addView(OledGlassUi.bodyText(this, current.subtitle, OledGlassUi.TEXT_SECONDARY, 14.5f))
-        card.addView(OledGlassUi.hairlineDivider(this))
-        for (line in current.highlights) {
-            card.addView(OledGlassUi.bodyText(this, line, OledGlassUi.TEXT_PRIMARY, 14f).apply {
-                setPadding(0, OledGlassUi.dp(this@MainActivity, 4), 0, OledGlassUi.dp(this@MainActivity, 4))
+        if (idx < infoCards.size) {
+            val current = infoCards[idx]
+            card.addView(OledGlassUi.statusPill(this, current.badge, current.accentColor))
+            card.addView(TextView(this).apply {
+                text = current.title
+                textSize = 23f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(OledGlassUi.TEXT_PRIMARY)
+                setPadding(0, OledGlassUi.dp(this@MainActivity, 14), 0, OledGlassUi.dp(this@MainActivity, 8))
             })
+            card.addView(OledGlassUi.bodyText(this, current.subtitle, OledGlassUi.TEXT_SECONDARY, 14.5f))
+            card.addView(OledGlassUi.hairlineDivider(this))
+            for (line in current.highlights) {
+                card.addView(OledGlassUi.bodyText(this, line, OledGlassUi.TEXT_PRIMARY, 14f).apply {
+                    setPadding(0, OledGlassUi.dp(this@MainActivity, 4), 0, OledGlassUi.dp(this@MainActivity, 4))
+                })
+            }
+        } else {
+            card.addView(OledGlassUi.statusPill(this, L10n.t("4 de 4 · Elige tu plan", "4 of 4 · Choose your plan"), OledGlassUi.ACCENT_GREEN))
+            card.addView(TextView(this).apply {
+                text = L10n.t("Elige cómo quieres empezar", "Choose how you want to start")
+                textSize = 23f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(OledGlassUi.TEXT_PRIMARY)
+                setPadding(0, OledGlassUi.dp(this@MainActivity, 12), 0, OledGlassUi.dp(this@MainActivity, 6))
+            })
+            card.addView(OledGlassUi.bodyText(
+                this,
+                L10n.t(
+                    "Puedes empezar gratis en Wi-Fi local o activar Pro para respaldo 24/7 automático desde cualquier lugar.",
+                    "Start free on local Wi-Fi or upgrade to Pro for automatic 24/7 backup from anywhere.",
+                ),
+                OledGlassUi.TEXT_SECONDARY,
+                14f,
+            ))
+
+            data class PlanRow(val id: Int, val title: String, val price: String, val detail: String, val accent: Int)
+            val plans = listOf(
+                PlanRow(
+                    0,
+                    L10n.t("Pro Anual · Ahorra 16%", "Pro Yearly · Save 16%"),
+                    L10n.t("$14.99 / año", "$14.99 / yr"),
+                    L10n.t("Respaldo 24/7 en segundo plano · Relay E2EE o Tailscale · Sin anuncios", "24/7 background backup · E2EE Relay or Tailscale · Ad-free"),
+                    OledGlassUi.ACCENT_GREEN,
+                ),
+                PlanRow(
+                    1,
+                    L10n.t("Pro Mensual", "Pro Monthly"),
+                    L10n.t("$1.49 / mes", "$1.49 / mo"),
+                    L10n.t("Respaldo 24/7 en segundo plano · Relay E2EE o Tailscale · Sin anuncios", "24/7 background backup · E2EE Relay or Tailscale · Ad-free"),
+                    OledGlassUi.ACCENT_GREEN,
+                ),
+                PlanRow(
+                    2,
+                    L10n.t("Plan Gratis", "Free Plan"),
+                    "$0",
+                    L10n.t("Wi-Fi local ilimitado con ambos dispositivos abiertos · Con anuncios al abrir", "Unlimited local Wi-Fi while both devices stay open · App-open ads"),
+                    OledGlassUi.ACCENT_CYAN,
+                ),
+            )
+
+            for (plan in plans) {
+                val isSelected = onboardingSelectedPlan == plan.id
+                val optionBox = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    background = OledGlassUi.roundedBox(
+                        this@MainActivity,
+                        if (isSelected) OledGlassUi.SURFACE_CARD_ELEVATED else OledGlassUi.BG_PURE_BLACK,
+                        strokeColor = if (isSelected) plan.accent else OledGlassUi.BORDER_SUBTLE,
+                        radiusDp = 18,
+                        strokeDp = if (isSelected) 2 else 1,
+                    )
+                    val p = OledGlassUi.dp(this@MainActivity, 14)
+                    setPadding(p, p, p, p)
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                    ).apply {
+                        topMargin = OledGlassUi.dp(this@MainActivity, 10)
+                    }
+                    setOnClickListener {
+                        onboardingSelectedPlan = plan.id
+                        buildCurrentModeUI()
+                    }
+                }
+                val header = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                header.addView(TextView(this).apply {
+                    text = (if (isSelected) "● " else "○ ") + plan.title
+                    textSize = 15f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(if (isSelected) plan.accent else OledGlassUi.TEXT_PRIMARY)
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                header.addView(TextView(this).apply {
+                    text = plan.price
+                    textSize = 14.5f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(if (isSelected) plan.accent else OledGlassUi.TEXT_PRIMARY)
+                })
+                optionBox.addView(header)
+                optionBox.addView(OledGlassUi.bodyText(this, plan.detail, OledGlassUi.TEXT_SECONDARY, 12.5f).apply {
+                    setPadding(0, OledGlassUi.dp(this@MainActivity, 4), 0, 0)
+                })
+                card.addView(optionBox)
+            }
         }
         col.addView(card)
 
@@ -800,7 +883,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             setPadding(0, OledGlassUi.dp(this@MainActivity, 8), 0, OledGlassUi.dp(this@MainActivity, 16))
         }
-        for (i in cards.indices) {
+        for (i in 0 until totalPages) {
             val active = i == idx
             dotsRow.addView(View(this).apply {
                 background = OledGlassUi.roundedBox(
@@ -821,21 +904,35 @@ class MainActivity : Activity() {
         }
         col.addView(dotsRow)
 
-        // Navigation buttons
-        if (idx < cards.lastIndex) {
+        // Navigation / Checkout buttons
+        if (idx < totalPages - 1) {
             col.addView(OledGlassUi.prominentButton(this, L10n.t("Siguiente", "Next"), OledGlassUi.ACCENT_CYAN) {
-                onboardingCardIndex = (idx + 1).coerceAtMost(cards.lastIndex)
+                onboardingCardIndex = (idx + 1).coerceAtMost(totalPages - 1)
                 buildCurrentModeUI()
             })
         } else {
-            col.addView(OledGlassUi.prominentButton(this, L10n.t("Comenzar", "Get Started"), OledGlassUi.ACCENT_GREEN) {
+            val ctaLabel = when (onboardingSelectedPlan) {
+                0 -> L10n.t("Elegir Pro Anual ($14.99/año)", "Choose Pro Yearly ($14.99/yr)")
+                1 -> L10n.t("Elegir Pro Mensual ($1.49/mes)", "Choose Pro Monthly ($1.49/mo)")
+                else -> L10n.t("Comenzar gratis", "Start for free")
+            }
+            val ctaColor = if (onboardingSelectedPlan == 2) OledGlassUi.ACCENT_CYAN else OledGlassUi.ACCENT_GREEN
+            col.addView(OledGlassUi.prominentButton(this, ctaLabel, ctaColor) {
+                DeviceRoleStore.setOnboardingCompleted(this, true)
+                when (onboardingSelectedPlan) {
+                    0 -> runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://buy.stripe.com/14AbJ11F31zL3LQ8dg5EY00"))) }
+                    1 -> runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://buy.stripe.com/3cIcN5cjHcep0zE5145EY01"))) }
+                }
+                buildCurrentModeUI()
+            })
+            col.addView(OledGlassUi.glassButton(this, L10n.t("Ya tengo licencia Pro · Continuar", "I already have a Pro license · Continue")) {
                 DeviceRoleStore.setOnboardingCompleted(this, true)
                 buildCurrentModeUI()
             })
             val legalLinks = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
-                setPadding(0, OledGlassUi.dp(this@MainActivity, 12), 0, 0)
+                setPadding(0, OledGlassUi.dp(this@MainActivity, 10), 0, 0)
             }
             legalLinks.addView(TextView(this).apply {
                 text = L10n.t("Términos de Servicio", "Terms of Service")
@@ -863,7 +960,7 @@ class MainActivity : Activity() {
             col.addView(legalLinks)
         }
 
-        if (idx > 0) {
+        if (idx > 0 && idx < totalPages - 1) {
             col.addView(OledGlassUi.glassButton(this, L10n.t("Anterior", "Back")) {
                 onboardingCardIndex = (idx - 1).coerceAtLeast(0)
                 buildCurrentModeUI()
