@@ -154,7 +154,7 @@ struct DashboardView: View {
     @State private var activeAlert: DashboardAlert? = nil
 
     private var shouldShowOnboarding: Bool {
-        !hasCompletedOnboarding && engine.credentials == nil
+        engine.credentials == nil
     }
 
     private var activeAlertTitle: String {
@@ -177,13 +177,23 @@ struct DashboardView: View {
         Group {
             if shouldShowOnboarding {
                 OnboardingCardsView(engine: engine) { startPairing in
-                    hasCompletedOnboarding = true
                     if startPairing {
                         showPairingSheet = true
                     }
                 }
             } else {
                 mainTabView
+            }
+        }
+        .sheet(isPresented: $showPairingSheet) {
+            NavigationStack {
+                PairingView(engine: engine, showsDismissButton: true)
+            }
+        }
+        .onChange(of: engine.credentials != nil) { _, isPaired in
+            if isPaired {
+                hasCompletedOnboarding = true
+                showPairingSheet = false
             }
         }
     }
@@ -225,11 +235,6 @@ struct DashboardView: View {
         .task {
             if let update = await AppUpdateChecker.checkForUpdate(), activeAlert == nil {
                 activeAlert = .update(update)
-            }
-        }
-        .sheet(isPresented: $showPairingSheet) {
-            NavigationStack {
-                PairingView(engine: engine, showsDismissButton: true)
             }
         }
         .alert(
