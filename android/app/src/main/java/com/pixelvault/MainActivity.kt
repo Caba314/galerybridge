@@ -87,7 +87,12 @@ class MainActivity : Activity() {
     private var tabContentContainer: LinearLayout? = null
     private var headerTitleView: TextView? = null
     private var headerRolePill: TextView? = null
-    private var tabButtons: MutableMap<AppTab, TextView> = mutableMapOf()
+    private data class NavTabViews(
+        val iconPill: FrameLayout,
+        val iconView: ImageView,
+        val labelView: TextView,
+    )
+    private var tabViews: MutableMap<AppTab, NavTabViews> = mutableMapOf()
 
     private var lastThrottledRenderAtMs: Long = 0L
     private var pendingRenderScheduled: Boolean = false
@@ -390,7 +395,7 @@ class MainActivity : Activity() {
 
     private fun buildCurrentModeUI() {
         rootContainer.removeAllViews()
-        tabButtons.clear()
+        tabViews.clear()
         scrollView = null
         tabContentContainer = null
 
@@ -475,35 +480,26 @@ class MainActivity : Activity() {
         val tabBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setBackgroundColor(OledGlassUi.BG_PURE_BLACK)
+            setBackgroundColor(OledGlassUi.SURFACE_CARD)
             setPadding(
-                OledGlassUi.dp(this@MainActivity, 12),
                 OledGlassUi.dp(this@MainActivity, 8),
-                OledGlassUi.dp(this@MainActivity, 12),
+                OledGlassUi.dp(this@MainActivity, 10),
+                OledGlassUi.dp(this@MainActivity, 8),
                 OledGlassUi.dp(this@MainActivity, 12),
             )
         }
         val tabs = listOf(
-            AppTab.HOME to L10n.t("Inicio", "Home"),
-            AppTab.ACTIVITY to L10n.t("Actividad", "Activity"),
-            AppTab.SETTINGS to L10n.t("Configuración", "Settings"),
+            Triple(AppTab.HOME, L10n.t("Inicio", "Home"), R.drawable.ic_nav_home),
+            Triple(AppTab.ACTIVITY, L10n.t("Actividad", "Activity"), R.drawable.ic_nav_activity),
+            Triple(AppTab.SETTINGS, L10n.t("Configuración", "Settings"), R.drawable.ic_nav_settings),
         )
-        for ((tab, label) in tabs) {
-            val btn = TextView(this).apply {
-                text = label
-                textSize = 13f
-                setTypeface(null, Typeface.BOLD)
-                gravity = Gravity.CENTER
-                setPadding(
-                    OledGlassUi.dp(this@MainActivity, 10),
-                    OledGlassUi.dp(this@MainActivity, 10),
-                    OledGlassUi.dp(this@MainActivity, 10),
-                    OledGlassUi.dp(this@MainActivity, 10),
-                )
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    marginStart = OledGlassUi.dp(this@MainActivity, 4)
-                    marginEnd = OledGlassUi.dp(this@MainActivity, 4)
-                }
+        for ((tab, label, iconRes) in tabs) {
+            val itemContainer = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                isClickable = true
+                isFocusable = true
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 setOnClickListener {
                     if (selectedTab != tab) {
                         selectedTab = tab
@@ -513,8 +509,33 @@ class MainActivity : Activity() {
                     }
                 }
             }
-            tabButtons[tab] = btn
-            tabBar.addView(btn)
+            val iconPill = FrameLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    OledGlassUi.dp(this@MainActivity, 64),
+                    OledGlassUi.dp(this@MainActivity, 32),
+                )
+            }
+            val iconView = ImageView(this).apply {
+                setImageResource(iconRes)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                layoutParams = FrameLayout.LayoutParams(
+                    OledGlassUi.dp(this@MainActivity, 22),
+                    OledGlassUi.dp(this@MainActivity, 22),
+                    Gravity.CENTER,
+                )
+            }
+            iconPill.addView(iconView)
+            val labelView = TextView(this).apply {
+                text = label
+                textSize = 12f
+                gravity = Gravity.CENTER
+                maxLines = 1
+                setPadding(0, OledGlassUi.dp(this@MainActivity, 4), 0, 0)
+            }
+            itemContainer.addView(iconPill)
+            itemContainer.addView(labelView)
+            tabViews[tab] = NavTabViews(iconPill, iconView, labelView)
+            tabBar.addView(itemContainer)
         }
         shell.addView(tabBar)
 
@@ -761,7 +782,7 @@ class MainActivity : Activity() {
             senderStore.liveStatus.pendingCount
         }
 
-        for ((tab, view) in tabButtons) {
+        for ((tab, views) in tabViews) {
             val isSelected = tab == selectedTab
             val baseLabel = when (tab) {
                 AppTab.HOME -> L10n.t("Inicio", "Home")
@@ -772,19 +793,23 @@ class MainActivity : Activity() {
                 }
                 AppTab.SETTINGS -> L10n.t("Configuración", "Settings")
             }
-            view.text = baseLabel
+            views.labelView.text = baseLabel
             if (isSelected) {
-                view.setTextColor(OledGlassUi.ON_NAV_INDICATOR)
-                view.background = OledGlassUi.roundedBox(
+                views.iconPill.background = OledGlassUi.roundedBox(
                     this,
                     OledGlassUi.NAV_INDICATOR,
                     strokeColor = 0,
                     radiusDp = 99,
                     strokeDp = 0,
                 )
+                views.iconView.setColorFilter(OledGlassUi.ON_NAV_INDICATOR)
+                views.labelView.setTextColor(OledGlassUi.TEXT_PRIMARY)
+                views.labelView.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL))
             } else {
-                view.setTextColor(OledGlassUi.TEXT_SECONDARY)
-                view.background = null
+                views.iconPill.background = null
+                views.iconView.setColorFilter(OledGlassUi.TEXT_SECONDARY)
+                views.labelView.setTextColor(OledGlassUi.TEXT_SECONDARY)
+                views.labelView.setTypeface(Typeface.DEFAULT)
             }
         }
 

@@ -369,8 +369,20 @@ object OledGlassUi {
             setTextColor(TEXT_SECONDARY)
             setPadding(0, dp(context, 2), 0, 0)
         })
+        val trackDrawable = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(context, 99).toFloat()
+            setSize(dp(context, 52), dp(context, 30))
+        }
+        val thumbDrawable = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setSize(dp(context, 22), dp(context, 22))
+            setStroke(dp(context, 3), Color.TRANSPARENT)
+        }
         val sw = Switch(context).apply {
             isChecked = initialChecked
+            setTrackDrawable(trackDrawable)
+            setThumbDrawable(thumbDrawable)
             thumbTintList = ColorStateList(
                 arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
                 intArrayOf(ON_PRIMARY, if (isDark) 0xFF938F99.toInt() else 0xFF79747E.toInt()),
