@@ -137,18 +137,21 @@ func (s *Server) handleLicenseStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	deviceID := strings.TrimSpace(r.Header.Get("X-Device-ID"))
-	rec, errCode := s.licenses.ValidateAndBind(token, deviceID, time.Now().UTC())
+	deviceType := strings.TrimSpace(r.Header.Get("X-Device-Type"))
+	rec, errCode := s.licenses.ValidateAndBind(token, deviceID, deviceType, time.Now().UTC())
 	if errCode == "" {
 		writeJSON(w, http.StatusOK, map[string]any{
-			"valid":     true,
-			"active":    true,
-			"plan":      rec.Plan,
-			"isTrial":   rec.IsTrial,
-			"expiresAt": rec.ExpiresAt.Format(time.RFC3339),
+			"valid":        true,
+			"active":       true,
+			"plan":         rec.Plan,
+			"isTrial":      rec.IsTrial,
+			"devicesUsed":  len(rec.BoundDevices),
+			"maxDevices":   5,
+			"expiresAt":    rec.ExpiresAt.Format(time.RFC3339),
 		})
 		return
 	}
-	if errCode == "trial_already_used" || errCode == "license_already_in_use" {
+	if errCode == "trial_already_used" || errCode == "license_already_in_use" || errCode == "device_limit_reached" || errCode == "device_category_limit_reached" {
 		writeJSON(w, http.StatusForbidden, map[string]any{"valid": false, "active": false, "error": errCode})
 		return
 	}
@@ -217,8 +220,8 @@ func (s *Server) handleTunnelRegister(w http.ResponseWriter, r *http.Request) {
 	}
 	authorized := VerifyTunnelAuth(s.cfg.AuthSecret, pixelID, r)
 	if !authorized {
-		_, errCode := s.licenses.ValidateAndBind(extractRequestToken(r), pixelID, time.Now().UTC())
-		if errCode == "trial_already_used" || errCode == "license_already_in_use" {
+		_, errCode := s.licenses.ValidateAndBind(extractRequestToken(r), pixelID, "receiver", time.Now().UTC())
+		if errCode == "trial_already_used" || errCode == "license_already_in_use" || errCode == "device_limit_reached" || errCode == "device_category_limit_reached" {
 			writeJSONError(w, http.StatusForbidden, errCode)
 			return
 		}

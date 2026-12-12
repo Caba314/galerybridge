@@ -704,6 +704,12 @@ class MainActivity : Activity() {
         return "and-" + digest.take(12).joinToString("") { "%02x".format(it) }
     }
 
+    private fun persistentDeviceType(): String {
+        val role = currentRole
+        if (role == AppRole.RECEIVER) return "receiver"
+        return if (resources.configuration.smallestScreenWidthDp >= 600) "android_tablet" else "android_phone"
+    }
+
     private fun verifyOnboardingProLicense(rawKey: String) {
         val key = rawKey.trim().uppercase(Locale.US)
         if (!key.startsWith("GB-") || key.length < 12) {
@@ -720,6 +726,7 @@ class MainActivity : Activity() {
 
         val relayBase = PixelVaultStore.DEFAULT_RELAY_URL
         val deviceId = persistentDeviceFingerprint()
+        val deviceType = persistentDeviceType()
         ioExecutor.execute {
             val (ok, errorText) = try {
                 val url = java.net.URL("$relayBase/v1/license/status")
@@ -729,6 +736,7 @@ class MainActivity : Activity() {
                     readTimeout = 8000
                     setRequestProperty("Authorization", "Bearer $key")
                     setRequestProperty("X-Device-ID", deviceId)
+                    setRequestProperty("X-Device-Type", deviceType)
                 }
                 val code = conn.responseCode
                 val body = try {
@@ -741,6 +749,16 @@ class MainActivity : Activity() {
                     false to L10n.t(
                         "Este dispositivo ya usó su prueba gratuita de 30 días. Para continuar con Pro, activa una suscripción de pago.",
                         "This device has already used its 30-day free trial. To continue with Pro, please activate a paid subscription.",
+                    )
+                } else if (code == 403 && errCode == "device_limit_reached") {
+                    false to L10n.t(
+                        "Esta licencia alcanzó el límite máximo de 5 dispositivos vinculados.",
+                        "This license has reached the maximum limit of 5 linked devices.",
+                    )
+                } else if (code == 403 && errCode == "device_category_limit_reached") {
+                    false to L10n.t(
+                        "Esta licencia ya tiene 2 dispositivos de este mismo tipo (máximo 2 iPhones, 2 iPads/tablets o 2 teléfonos Android).",
+                        "This license already has 2 devices of this same type (max 2 iPhones, 2 iPads/tablets, or 2 Android phones).",
                     )
                 } else if (code == 403 && errCode == "license_already_in_use") {
                     false to L10n.t(
@@ -1958,12 +1976,14 @@ class MainActivity : Activity() {
                 }
                 val relayBase = PixelVaultStore.DEFAULT_RELAY_URL.trimEnd('/')
                 val deviceId = persistentDeviceFingerprint()
+                val deviceType = persistentDeviceType()
                 ioExecutor.execute {
                     val ok = runCatching {
                         val req = okhttp3.Request.Builder()
                             .url("$relayBase/v1/license/status")
                             .header("X-Relay-Token", rawKey)
                             .header("X-Device-ID", deviceId)
+                            .header("X-Device-Type", deviceType)
                             .get()
                             .build()
                         okhttp3.OkHttpClient().newCall(req).execute().use { it.isSuccessful }

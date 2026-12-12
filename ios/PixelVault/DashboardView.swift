@@ -782,6 +782,8 @@ private struct OnboardingCardsView: View {
         request.timeoutInterval = 8
         request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         request.setValue(Self.persistentDeviceId(), forHTTPHeaderField: "X-Device-ID")
+        let deviceType = UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
+        request.setValue(deviceType, forHTTPHeaderField: "X-Device-Type")
 
         do {
             let (data, response) = try await URLSession.shared.data(for: request)
@@ -796,6 +798,20 @@ private struct OnboardingCardsView: View {
                 licenseErrorMessage = L10n.t(
                     "Este dispositivo ya usó su prueba gratuita de 30 días. Para continuar con Pro, activa una suscripción de pago.",
                     "This device has already used its 30-day free trial. To continue with Pro, please activate a paid subscription.",
+                )
+                return
+            }
+            if http.statusCode == 403 && errCode == "device_limit_reached" {
+                licenseErrorMessage = L10n.t(
+                    "Esta licencia alcanzó el límite máximo de 5 dispositivos vinculados.",
+                    "This license has reached the maximum limit of 5 linked devices.",
+                )
+                return
+            }
+            if http.statusCode == 403 && errCode == "device_category_limit_reached" {
+                licenseErrorMessage = L10n.t(
+                    "Esta licencia ya tiene 2 dispositivos de este mismo tipo (máximo 2 iPhones, 2 iPads/tablets o 2 teléfonos Android).",
+                    "This license already has 2 devices of this same type (max 2 iPhones, 2 iPads/tablets, or 2 Android phones).",
                 )
                 return
             }
