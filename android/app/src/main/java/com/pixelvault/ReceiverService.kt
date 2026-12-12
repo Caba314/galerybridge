@@ -15,7 +15,9 @@ import android.net.NetworkRequest
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiManager
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
@@ -31,8 +33,9 @@ class ReceiverService : Service() {
 
     companion object {
         private const val TAG = "PixelVaultService"
-        private const val CHANNEL_ID = "pixelvault_receiver"
+        private const val CHANNEL_ID = "pixelvault_receiver_live"
         private const val NOTIFICATION_ID = 1001
+        private const val NOTIFICATION_THROTTLE_MS = 400L
         private const val SERVICE_TYPE = "_galerybridge._tcp."
         private const val CLEANUP_INTERVAL_HOURS = 6L
         private const val WATCHDOG_INTERVAL_MINUTES = 15L
@@ -42,6 +45,31 @@ class ReceiverService : Service() {
     }
 
     private val worker = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val notifLock = Any()
+    private var lastNotifAtMs: Long = 0L
+    private var lastNotifReceiving: Boolean = false
+    private var pendingNotifText: String? = null
+    private var pendingNotifSnap: PixelVaultStore.Snapshot? = null
+    private var pendingNotifScheduled: Boolean = false
+    private val flushNotifRunnable = Runnable {
+        val text: String?
+        val snap: PixelVaultStore.Snapshot?
+        synchronized(notifLock) {
+            pendingNotifScheduled = false
+            text = pendingNotifText
+            snap = pendingNotifSnap
+            pendingNotifText = null
+            pendingNotifSnap = null
+            if (text != null) {
+                lastNotifAtMs = SystemClock.elapsedRealtime()
+                lastNotifReceiving = (snap?.receivingCount ?: 0) > 0
+            }
+        }
+        if (!isDestroyed && text != null) {
+            postNotificationNow(text, snap)
+        }
+    }
     private var cleanupScheduler: ScheduledExecutorService? = null
     private lateinit var store: PixelVaultStore
     private var httpServer: HttpProtocolServer? = null
@@ -72,7 +100,7 @@ class ReceiverService : Service() {
                 "${snap.instanceAlias} · Puerto ${snap.port} · ${snap.storedOnPixelCount} en receptor · ${snap.purgedCount} liberados",
                 "${snap.instanceAlias} · Port ${snap.port} · ${snap.storedOnPixelCount} on receiver · ${snap.purgedCount} freed",
             )
-            updateNotification(summary)
+            updateNotification(summary, snap)
         }
     }
 
@@ -81,7 +109,7 @@ class ReceiverService : Service() {
         isDestroyed = false
         store = PixelVaultStore.getInstance(this)
         ensureNotificationChannel()
-        val notif = buildNotification(L10n.t("Iniciando receptor HTTPS...", "Starting HTTPS receiver..."))
+        val notif = buildNotification(L10n.t("Iniciando receptor HTTPS...", "Starting HTTPS receiver..."), null)
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
             startForeground(NOTIFICATION_ID, notif, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         } else {
@@ -149,6 +177,7 @@ class ReceiverService : Service() {
     override fun onDestroy() {
         isDestroyed = true
         started = false
+        mainHandler.removeCallbacks(flushNotifRunnable)
         store.removeListener(snapshotListener)
         cleanupScheduler?.shutdownNow()
         cleanupScheduler = null
@@ -269,6 +298,10 @@ class ReceiverService : Service() {
         val relayUrl = store.getRelayUrl().trim()
         val relayToken = store.getRelayToken().trim()
         if (relayUrl.isBlank() || relayToken.isBlank() || isDestroyed) return
+        val isOfficialProRelay = relayUrl.trimEnd('/').equals(
+            PixelVaultStore.DEFAULT_RELAY_URL.trimEnd('/'),
+            ignoreCase = true,
+        ) && relayToken.startsWith("GB-", ignoreCase = true)
         val client = RelayTunnelClient(
             relayBaseUrl = relayUrl,
             pixelId = store.pixelId,
@@ -277,12 +310,16 @@ class ReceiverService : Service() {
                 httpServer?.handleRelayedStream(input, output)
             },
             onAuthorized = {
-                AdGateController.setProVerified(applicationContext, relayToken, true)
-                acquireConnectivityLocks()
+                if (isOfficialProRelay) {
+                    AdGateController.setProVerified(applicationContext, relayToken, true)
+                    acquireConnectivityLocks()
+                }
             },
             onUnauthorized = {
-                AdGateController.setProVerified(applicationContext, relayToken, false)
-                releaseConnectivityLocks()
+                if (isOfficialProRelay) {
+                    AdGateController.setProVerified(applicationContext, relayToken, false)
+                    releaseConnectivityLocks()
+                }
             },
         )
         relayClient = client
@@ -505,17 +542,53 @@ class ReceiverService : Service() {
         val channel = NotificationChannel(
             CHANNEL_ID,
             L10n.t("GaleryBridge Receptor", "GaleryBridge Receiver"),
-            NotificationManager.IMPORTANCE_LOW,
-        )
+            NotificationManager.IMPORTANCE_DEFAULT,
+        ).apply {
+            setSound(null, null)
+            enableVibration(false)
+        }
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
 
-    private fun updateNotification(contentText: String) {
-        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-        nm.notify(NOTIFICATION_ID, buildNotification(contentText))
+    private fun updateNotification(contentText: String, snap: PixelVaultStore.Snapshot?) {
+        if (isDestroyed) return
+        val now = SystemClock.elapsedRealtime()
+        val isReceiving = (snap?.receivingCount ?: 0) > 0
+        var shouldPostNow = false
+        var delayMs = 0L
+        synchronized(notifLock) {
+            val stateTransition = isReceiving != lastNotifReceiving
+            val elapsed = now - lastNotifAtMs
+            if (stateTransition || elapsed >= NOTIFICATION_THROTTLE_MS) {
+                pendingNotifText = null
+                pendingNotifSnap = null
+                pendingNotifScheduled = false
+                lastNotifAtMs = now
+                lastNotifReceiving = isReceiving
+                shouldPostNow = true
+            } else {
+                pendingNotifText = contentText
+                pendingNotifSnap = snap
+                if (!pendingNotifScheduled) {
+                    pendingNotifScheduled = true
+                    delayMs = (NOTIFICATION_THROTTLE_MS - elapsed).coerceAtLeast(1L)
+                }
+            }
+        }
+        if (shouldPostNow) {
+            mainHandler.removeCallbacks(flushNotifRunnable)
+            postNotificationNow(contentText, snap)
+        } else if (delayMs > 0L) {
+            mainHandler.postDelayed(flushNotifRunnable, delayMs)
+        }
     }
 
-    private fun buildNotification(contentText: String): Notification {
+    private fun postNotificationNow(contentText: String, snap: PixelVaultStore.Snapshot?) {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        nm.notify(NOTIFICATION_ID, buildNotification(contentText, snap))
+    }
+
+    private fun buildNotification(contentText: String, snap: PixelVaultStore.Snapshot?): Notification {
         val openAppIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
@@ -536,7 +609,6 @@ class ReceiverService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        val snap = runCatching { store.getSnapshot() }.getOrNull()
         val receiving = snap?.receivingCount ?: 0
         val isReceiving = receiving > 0
         val title = if (isReceiving) {

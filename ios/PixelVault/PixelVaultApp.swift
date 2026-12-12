@@ -70,6 +70,9 @@ struct PixelVaultApp: App {
                         await syncEngine.triggerBackupFromWidget()
                     }
                     await syncEngine.onAppActive()
+                    if let creds = syncEngine.credentials {
+                        AdGateController.shared.maybeShowAppOpenAd(credentials: creds)
+                    }
                 }
                 .onOpenURL { url in
                     guard (url.scheme?.lowercased() == "galerybridge" || url.scheme?.lowercased() == "pixelvault") else { return }
@@ -89,6 +92,9 @@ struct PixelVaultApp: App {
                     case .active:
                         Task {
                             await syncEngine.onAppActive()
+                            if let creds = syncEngine.credentials {
+                                AdGateController.shared.maybeShowAppOpenAd(credentials: creds)
+                            }
                         }
                     case .background:
                         Task {

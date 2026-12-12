@@ -234,6 +234,7 @@ class SenderService : Service() {
                             lastError = e.message ?: L10n.t("Error de sincronización", "Sync error"),
                         )
                     }
+                    updateNotification(L10n.t("Error de sincronización", "Sync error"))
                 } finally {
                     isSyncRunning.set(false)
                 }
@@ -818,9 +819,12 @@ class SenderService : Service() {
             val ch = NotificationChannel(
                 CHANNEL_ID,
                 L10n.t("GaleryBridge Emisor", "GaleryBridge Sender"),
-                NotificationManager.IMPORTANCE_LOW,
-            )
-            ch.setShowBadge(false)
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply {
+                setSound(null, null)
+                enableVibration(false)
+                setShowBadge(false)
+            }
             nm.createNotificationChannel(ch)
         }
     }
@@ -859,7 +863,8 @@ class SenderService : Service() {
         val safeTotal = total.coerceAtLeast(1)
         val safeCompleted = completed.coerceIn(0, safeTotal)
         val pct = ((safeCompleted * 100) / safeTotal).coerceIn(0, 100)
-        val chip = "$safeCompleted/$safeTotal"
+        val rawChip = "$safeCompleted/$safeTotal"
+        val chip = if (rawChip.length > 7) "$pct%" else rawChip
         val notification = com.pixelvault.LiveStatusNotificationHelper.buildLiveNotification(
             context = this,
             channelId = CHANNEL_ID,
@@ -872,7 +877,7 @@ class SenderService : Service() {
             progressMax = safeTotal,
             indeterminate = false,
             shortChipText = chip,
-            subText = "$chip · $pct%",
+            subText = "$rawChip · $pct%",
         )
         val nm = getSystemService(NotificationManager::class.java)
         nm.notify(NOTIFICATION_ID, notification)
@@ -889,7 +894,7 @@ class SenderService : Service() {
         private const val MAX_CONSECUTIVE_ITEM_FAILURES = 3
         const val ACTION_SYNC_NOW = "com.pixelvault.sender.SYNC_NOW"
         const val ACTION_STOP = "com.pixelvault.sender.STOP"
-        private const val CHANNEL_ID = "pixelvault_sender_channel"
+        private const val CHANNEL_ID = "pixelvault_sender_live"
         private const val NOTIFICATION_ID = 2001
         private const val WATCHDOG_INTERVAL_MS = 15 * 60 * 1000L
 

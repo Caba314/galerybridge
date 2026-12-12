@@ -120,6 +120,7 @@ class MainActivity : Activity() {
 
     private val receiverListener: (PixelVaultStore.Snapshot) -> Unit = { snap ->
         mainHandler.post {
+            if (isFinishing || isDestroyed) return@post
             latestReceiverSnapshot = snap
             if (draftAlias == null) draftAlias = snap.instanceAlias
             if (draftPort == null) draftPort = snap.preferredPort.toString()
@@ -133,6 +134,7 @@ class MainActivity : Activity() {
 
     private val senderListener: () -> Unit = {
         mainHandler.post {
+            if (isFinishing || isDestroyed) return@post
             if (currentRole == AppRole.SENDER) {
                 scheduleThrottledRender()
             }
@@ -141,6 +143,7 @@ class MainActivity : Activity() {
 
     private val countdownRunnable = object : Runnable {
         override fun run() {
+            if (isFinishing || isDestroyed) return
             receiverStore.clearExpiredPairingIfNeeded()
             val snap = receiverStore.getSnapshot()
             latestReceiverSnapshot = snap
@@ -221,7 +224,7 @@ class MainActivity : Activity() {
                     notesBlock +
                     "\n\nTap \"Download update\" to download the official APK and install it over your current app without losing settings.",
             )
-            AlertDialog.Builder(this)
+            AlertDialog.Builder(this, dialogTheme())
                 .setTitle(
                     L10n.t(
                         "Actualización disponible (v${info.latestVersion})",
@@ -325,9 +328,7 @@ class MainActivity : Activity() {
             receiverStore.getSnapshot().serverRunning
         ) {
             runCatching {
-                startService(Intent(this, ReceiverService::class.java).apply {
-                    action = ReceiverService.ACTION_STOP
-                })
+                stopService(Intent(this, ReceiverService::class.java))
             }
         }
     }
@@ -471,7 +472,7 @@ class MainActivity : Activity() {
 
         // Bottom Tab Bar (pure OLED black with subtle top divider)
         shell.addView(View(this).apply {
-            setBackgroundColor(0x22FFFFFF)
+            setBackgroundColor(OledGlassUi.BORDER_SUBTLE)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 OledGlassUi.dp(this@MainActivity, 1),
@@ -743,7 +744,7 @@ class MainActivity : Activity() {
         } else {
             L10n.t("Dispositivo Emisor", "Sender Device")
         }
-        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        AlertDialog.Builder(this, dialogTheme())
             .setTitle(L10n.t("Cambiar modo del dispositivo", "Switch device mode"))
             .setMessage(
                 L10n.t(
@@ -759,6 +760,7 @@ class MainActivity : Activity() {
     // MARK: - Active Screen Rendering
 
     private fun renderActiveScreen() {
+        if (isFinishing || isDestroyed) return
         val role = currentRole ?: return
         val container = tabContentContainer ?: return
 
@@ -864,7 +866,7 @@ class MainActivity : Activity() {
         })
 
         val routeText = if (running) {
-            if (snap.relayUrl.isNotBlank()) {
+            if (snap.relayUrl.isNotBlank() && snap.relayToken.isNotBlank()) {
                 L10n.t(
                     "Listo para recibir fotos · Wi-Fi y acceso remoto activos",
                     "Ready to receive photos · Wi-Fi and remote access active",
@@ -1120,7 +1122,7 @@ class MainActivity : Activity() {
                 textSize = 13f
                 gravity = Gravity.CENTER
                 setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
-                setTextColor(if (selected) Color.BLACK else OledGlassUi.TEXT_SECONDARY)
+                setTextColor(if (selected) OledGlassUi.ON_PRIMARY else OledGlassUi.TEXT_SECONDARY)
                 background = OledGlassUi.roundedBox(
                     this@MainActivity,
                     if (selected) OledGlassUi.ACCENT_CYAN else OledGlassUi.SURFACE_CARD_ELEVATED,
@@ -1134,6 +1136,7 @@ class MainActivity : Activity() {
                 }
                 setOnClickListener {
                     receiverStore.setRetentionDays(days)
+                    clearInputFocus()
                     renderActiveScreen()
                 }
             }
@@ -1149,6 +1152,7 @@ class MainActivity : Activity() {
                     0
                 }
                 mainHandler.post {
+                    if (isFinishing || isDestroyed) return@post
                     renderActiveScreen()
                     when {
                         res.deletedMediaCount > 0 -> {
@@ -1162,7 +1166,7 @@ class MainActivity : Activity() {
                             ).show()
                         }
                         remaining > 0 -> {
-                            AlertDialog.Builder(this@MainActivity, android.R.style.Theme_Material_Dialog_Alert)
+                            AlertDialog.Builder(this@MainActivity, dialogTheme())
                                 .setTitle(L10n.t("Copias recientes ($remaining)", "Recent copies ($remaining)"))
                                 .setMessage(
                                     L10n.t(
@@ -1174,6 +1178,7 @@ class MainActivity : Activity() {
                                     ioExecutor.execute {
                                         val forced = receiverStore.runRetentionCleanup(applicationContext, retentionMs = 0L)
                                         mainHandler.post {
+                                            if (isFinishing || isDestroyed) return@post
                                             renderActiveScreen()
                                             val msg = if (forced.deletedMediaCount > 0) {
                                                 L10n.t(
@@ -1265,7 +1270,7 @@ class MainActivity : Activity() {
                     ).show()
                     return@prominentButton
                 }
-                val relayBase = snap.relayUrl.ifBlank { PixelVaultStore.DEFAULT_RELAY_URL }.trimEnd('/')
+                val relayBase = PixelVaultStore.DEFAULT_RELAY_URL.trimEnd('/')
                 ioExecutor.execute {
                     val ok = runCatching {
                         val req = okhttp3.Request.Builder()
@@ -1276,8 +1281,11 @@ class MainActivity : Activity() {
                         okhttp3.OkHttpClient().newCall(req).execute().use { it.isSuccessful }
                     }.getOrDefault(false)
                     mainHandler.post {
+                        if (isFinishing || isDestroyed) return@post
                         if (ok) {
                             AdGateController.setProVerified(this@MainActivity, rawKey, true)
+                            draftRelayUrl = relayBase
+                            draftRelayToken = rawKey
                             receiverStore.updateRelayConfig(relayBase, rawKey)
                             if (snap.serverRunning) {
                                 val restartIntent = Intent(this@MainActivity, ReceiverService::class.java).apply {
@@ -1353,6 +1361,7 @@ class MainActivity : Activity() {
             OledGlassUi.BORDER_SUBTLE,
         ) {
             showAdvancedRelayConfig = !showAdvancedRelayConfig
+            clearInputFocus()
             renderActiveScreen()
         })
 
@@ -1457,7 +1466,7 @@ class MainActivity : Activity() {
         }
 
         advCard.addView(OledGlassUi.glassButton(this, L10n.t("Privacidad y licencias Open Source", "Privacy & Open Source licenses"), OledGlassUi.TEXT_SECONDARY, OledGlassUi.BORDER_SUBTLE) {
-            AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            AlertDialog.Builder(this, dialogTheme())
                 .setTitle(L10n.t("Privacidad y licencias", "Privacy & licenses"))
                 .setMessage(
                     L10n.t(
@@ -2008,6 +2017,7 @@ class MainActivity : Activity() {
         stopSenderDiscovery()
         nsdDiscovery = NsdPixelDiscovery(this) { list ->
             mainHandler.post {
+                if (isFinishing || isDestroyed) return@post
                 discoveredPixels = list
                 if (currentRole == AppRole.SENDER && selectedTab == AppTab.HOME && senderStore.loadCredentials() == null) {
                     renderActiveScreen()
@@ -2247,7 +2257,7 @@ class MainActivity : Activity() {
         if (snap.instanceAlias.isNotBlank()) {
             builder.appendQueryParameter("alias", snap.instanceAlias)
         }
-        if (snap.relayUrl.isNotBlank()) {
+        if (snap.relayUrl.isNotBlank() && snap.relayToken.isNotBlank()) {
             builder.appendQueryParameter("relay", snap.relayUrl)
         }
         return builder.build().toString()
@@ -2276,13 +2286,14 @@ class MainActivity : Activity() {
         }.getOrNull()
     }
 
+    private fun dialogTheme(): Int = if (OledGlassUi.isDark) {
+        android.R.style.Theme_Material_Dialog_Alert
+    } else {
+        android.R.style.Theme_Material_Light_Dialog_Alert
+    }
+
     private fun showProConnectionSetupDialog() {
-        val dialogTheme = if (OledGlassUi.isDark) {
-            android.R.style.Theme_Material_Dialog_Alert
-        } else {
-            android.R.style.Theme_Material_Light_Dialog_Alert
-        }
-        AlertDialog.Builder(this, dialogTheme)
+        AlertDialog.Builder(this, dialogTheme())
             .setTitle(L10n.t("¡GaleryBridge Pro activo!", "GaleryBridge Pro Active!"))
             .setMessage(
                 L10n.t(
@@ -2297,6 +2308,8 @@ class MainActivity : Activity() {
             .setPositiveButton(L10n.t("Usar Relay E2EE (Recomendado)", "Use E2EE Relay (Recommended)")) { _, _ ->
                 val currentToken = receiverStore.getRelayToken().trim()
                 if (currentToken.isNotBlank()) {
+                    draftRelayUrl = PixelVaultStore.DEFAULT_RELAY_URL
+                    draftRelayToken = currentToken
                     receiverStore.updateRelayConfig(PixelVaultStore.DEFAULT_RELAY_URL, currentToken)
                     if (receiverStore.getSnapshot().serverRunning) {
                         val restartIntent = Intent(this, ReceiverService::class.java).apply {
@@ -2325,12 +2338,7 @@ class MainActivity : Activity() {
     private fun showTailscaleSetupGuideDialog() {
         val snap = receiverStore.getSnapshot()
         val port = snap.preferredPort
-        val dialogTheme = if (OledGlassUi.isDark) {
-            android.R.style.Theme_Material_Dialog_Alert
-        } else {
-            android.R.style.Theme_Material_Light_Dialog_Alert
-        }
-        AlertDialog.Builder(this, dialogTheme)
+        AlertDialog.Builder(this, dialogTheme())
             .setTitle(L10n.t("Configurar Tailscale", "Set up Tailscale"))
             .setMessage(
                 L10n.t(

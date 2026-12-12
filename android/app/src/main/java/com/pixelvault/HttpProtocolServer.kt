@@ -417,7 +417,8 @@ class HttpProtocolServer(
         routes.lanIp?.let { response.put("lanIp", it) }
         routes.tailscaleIp?.let { response.put("tailscaleIp", it) }
         val relayUrl = store.getRelayUrl()
-        if (relayUrl.isNotBlank()) {
+        val relayToken = store.getRelayToken()
+        if (relayUrl.isNotBlank() && relayToken.isNotBlank()) {
             response.put("relayUrl", relayUrl)
         }
         writeJson(output, 200, response, keepAlive = allowKeepAlive)

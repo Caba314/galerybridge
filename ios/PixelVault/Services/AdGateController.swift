@@ -21,39 +21,68 @@ final class AdGateController {
     private let lastShownKey = "galerybridge_last_app_open_ad_ts"
     private let minIntervalSeconds: TimeInterval = 30 * 60
     private var sdkStarted = false
+    private var sdkReady = false
+    private var isLoadingAd = false
 
     private init() {}
 
     func isProActive(credentials: PairingCredentials?) -> Bool {
         guard let creds = credentials else { return false }
-        let relay = creds.relayBaseUrl?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return !relay.isEmpty && !(creds.e2eeKeyHex?.isEmpty ?? true)
+        return creds.isProPlanActive
     }
 
     func maybeShowAppOpenAd(credentials: PairingCredentials?) {
-        guard !isProActive(credentials: credentials) else { return }
+        guard let creds = credentials, !isProActive(credentials: creds) else { return }
 
         let now = Date().timeIntervalSince1970
         let last = UserDefaults.standard.double(forKey: lastShownKey)
         guard now - last >= minIntervalSeconds else { return }
 
         #if canImport(GoogleMobileAds)
-        if !sdkStarted {
-            sdkStarted = true
-            MobileAds.shared.start()
+        guard !isLoadingAd else { return }
+        if sdkReady {
+            loadAndPresentAppOpenAd()
+            return
         }
+        guard !sdkStarted else { return }
+        sdkStarted = true
+        MobileAds.shared.start { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.sdkReady = true
+                guard let currentCreds = SyncEngine.shared.credentials,
+                      !self.isProActive(credentials: currentCreds) else {
+                    return
+                }
+                let elapsed = Date().timeIntervalSince1970 - UserDefaults.standard.double(forKey: self.lastShownKey)
+                guard elapsed >= self.minIntervalSeconds else { return }
+                self.loadAndPresentAppOpenAd()
+            }
+        }
+        #endif
+    }
+
+    #if canImport(GoogleMobileAds)
+    private func loadAndPresentAppOpenAd() {
+        guard !isLoadingAd else { return }
+        isLoadingAd = true
         AppOpenAd.load(with: Self.appOpenAdUnitId, request: Request()) { [weak self] ad, error in
-            guard let self, error == nil, let ad else { return }
-            Task { @MainActor in
-                guard !self.isProActive(credentials: credentials),
-                      let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
-                      let root = scene.windows.first(where: \.isKeyWindow)?.rootViewController else {
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.isLoadingAd = false
+                guard error == nil, let ad else { return }
+                guard let currentCreds = SyncEngine.shared.credentials,
+                      !self.isProActive(credentials: currentCreds),
+                      let scene = UIApplication.shared.connectedScenes.first(where: { $0.activationState == .foregroundActive }) as? UIWindowScene
+                          ?? (UIApplication.shared.connectedScenes.first as? UIWindowScene),
+                      let root = scene.windows.first(where: \.isKeyWindow)?.rootViewController,
+                      root.presentedViewController == nil else {
                     return
                 }
                 UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: self.lastShownKey)
                 ad.present(from: root)
             }
         }
-        #endif
     }
+    #endif
 }

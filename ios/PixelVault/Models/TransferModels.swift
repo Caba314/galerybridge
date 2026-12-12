@@ -141,6 +141,20 @@ struct PairingCredentials: Codable, Equatable, Sendable {
     var deviceName: String? = nil
     var relayBaseUrl: String? = nil
     var e2eeKeyHex: String? = nil
+    var isProLicensed: Bool? = nil
+
+    var isProPlanActive: Bool {
+        if let licensed = isProLicensed {
+            return licensed
+        }
+        return !(e2eeKeyHex?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+    }
+
+    var hasActiveRelayRoute: Bool {
+        let relay = relayBaseUrl?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let key = e2eeKeyHex?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return !relay.isEmpty && !key.isEmpty
+    }
 }
 
 struct HealthResponse: Codable, Sendable {

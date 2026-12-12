@@ -40,9 +40,8 @@ object AdGateController {
     }
 
     fun isProActive(context: Context, store: PixelVaultStore): Boolean {
-        val url = store.getRelayUrl().trim()
         val token = store.getRelayToken().trim()
-        if (url.isBlank() || token.isBlank()) return false
+        if (token.isBlank() || !token.startsWith("GB-", ignoreCase = true)) return false
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         return prefs.getBoolean(KEY_PRO_VERIFIED, false) &&
             prefs.getString(KEY_PRO_VERIFIED_TOKEN, "") == token

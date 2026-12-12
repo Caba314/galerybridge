@@ -42,7 +42,7 @@ struct HomeTabView: View {
         if !engine.discovery.discoveredPixels.isEmpty {
             return (L10n.t("Wi-Fi local disponible", "Local Wi-Fi available"), "wifi", .green)
         }
-        if let creds = engine.credentials, let relay = creds.relayBaseUrl, !relay.isEmpty {
+        if let creds = engine.credentials, creds.hasActiveRelayRoute {
             return (
                 engine.isOnLocalInterface
                     ? L10n.t("Wi-Fi · Relay E2EE listo", "Wi-Fi · E2EE Relay ready")
@@ -620,8 +620,8 @@ struct HomeTabView: View {
         case .noPermission(let status):
             if status == .denied || status == .restricted {
                 return L10n.t(
-                    "PixelVault no tiene permiso para leer tus fotos o videos.",
-                    "PixelVault doesn't have permission to read your photos or videos.",
+                    "GaleryBridge no tiene permiso para leer tus fotos o videos.",
+                    "GaleryBridge doesn't have permission to read your photos or videos.",
                 )
             }
             return L10n.t(

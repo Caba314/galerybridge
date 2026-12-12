@@ -273,8 +273,10 @@ struct PixelVaultSyncLiveActivity: Widget {
                 .activitySystemActionForegroundColor(.white)
         } dynamicIsland: { context in
             let state = context.state
-            let accent = accentColor(for: state)
-            let symbol = statusSymbol(for: state)
+            let isStale = context.isStale
+            let accent = accentColor(for: state, isStale: isStale)
+            let symbol = statusSymbol(for: state, isStale: isStale)
+            let pct = Int((min(max(state.overallProgress, 0), 1) * 100).rounded())
 
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
@@ -298,12 +300,12 @@ struct PixelVaultSyncLiveActivity: Widget {
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(.white)
                                 .lineLimit(1)
-                            Text("· \(shortStatusTitle(for: state))")
+                            Text("· \(shortStatusTitle(for: state, isStale: isStale))")
                                 .font(.caption)
                                 .foregroundStyle(.white.opacity(0.7))
                                 .lineLimit(1)
                             Spacer(minLength: 4)
-                            Text("\(Int((min(max(state.overallProgress, 0), 1) * 100).rounded()))%")
+                            Text("\(pct)%")
                                 .font(.caption.weight(.medium).monospacedDigit())
                                 .foregroundStyle(.white.opacity(0.75))
                         }
@@ -327,15 +329,14 @@ struct PixelVaultSyncLiveActivity: Widget {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(accent)
             } compactTrailing: {
-                Text(progressCounter(state))
+                Text(state.totalFiles >= 100 ? "\(pct)%" : progressCounter(state))
                     .font(.caption2.weight(.bold).monospacedDigit())
                     .foregroundStyle(.white)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
-                    .fixedSize(horizontal: true, vertical: false)
             } minimal: {
-                if !state.isFinished && state.totalFiles > 0 {
-                    Text(progressCounter(state))
+                if !state.isFinished && !isStale && state.totalFiles > 0 {
+                    Text("\(pct)%")
                         .font(.system(size: 10, weight: .bold, design: .rounded).monospacedDigit())
                         .foregroundStyle(.white)
                         .lineLimit(1)
@@ -354,17 +355,18 @@ struct PixelVaultSyncLiveActivity: Widget {
     @ViewBuilder
     private func lockScreenView(context: ActivityViewContext<PixelVaultSyncAttributes>) -> some View {
         let state = context.state
-        let accent = accentColor(for: state)
+        let isStale = context.isStale
+        let accent = accentColor(for: state, isStale: isStale)
         let progress = min(max(state.overallProgress, 0), 1)
 
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center, spacing: 10) {
-                Image(systemName: statusSymbol(for: state))
+                Image(systemName: statusSymbol(for: state, isStale: isStale))
                     .font(.title3.weight(.medium))
                     .foregroundStyle(accent)
 
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(shortStatusTitle(for: state))
+                    Text(shortStatusTitle(for: state, isStale: isStale))
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.white)
                         .lineLimit(1)
@@ -400,22 +402,36 @@ struct PixelVaultSyncLiveActivity: Widget {
         .padding(.vertical, 14)
     }
 
-    private func statusSymbol(for state: PixelVaultSyncAttributes.ContentState) -> String {
-        if state.isFinished {
-            return state.errorMessage != nil ? "exclamationmark.triangle.fill" : "checkmark.circle.fill"
+    private func isGenuineCompletion(_ state: PixelVaultSyncAttributes.ContentState) -> Bool {
+        guard state.isFinished, state.errorMessage == nil, state.overallProgress >= 0.999 else {
+            return false
         }
+        let lower = state.statusTitle.lowercased()
+        let nonCompletionKeywords = ["paus", "espera", "sin ", "desvinc", "permiso", "wait", "unpair", "error", "cancel", "requerido"]
+        return !nonCompletionKeywords.contains(where: { lower.contains($0) })
+    }
+
+    private func statusSymbol(for state: PixelVaultSyncAttributes.ContentState, isStale: Bool) -> String {
+        if state.errorMessage != nil { return "exclamationmark.triangle.fill" }
+        if isGenuineCompletion(state) { return "checkmark.circle.fill" }
+        if isStale || state.isFinished { return "pause.circle.fill" }
         return "arrow.up.circle.fill"
     }
 
-    private func accentColor(for state: PixelVaultSyncAttributes.ContentState) -> Color {
+    private func accentColor(for state: PixelVaultSyncAttributes.ContentState, isStale: Bool) -> Color {
         if state.errorMessage != nil { return .orange }
-        if state.isFinished { return .green }
+        if isGenuineCompletion(state) { return .green }
+        if isStale || state.isFinished { return .orange }
         return .white
     }
 
-    private func shortStatusTitle(for state: PixelVaultSyncAttributes.ContentState) -> String {
+    private func shortStatusTitle(for state: PixelVaultSyncAttributes.ContentState, isStale: Bool) -> String {
         if state.errorMessage != nil { return state.statusTitle }
-        if state.isFinished { return L10n.t("Respaldo completado", "Backup complete") }
+        if isGenuineCompletion(state) { return L10n.t("Respaldo completado", "Backup complete") }
+        if isStale { return L10n.t("En pausa", "Paused") }
+        if state.isFinished {
+            return state.statusTitle.isEmpty ? L10n.t("En pausa", "Paused") : state.statusTitle
+        }
         return L10n.t("Respaldando", "Backing up")
     }
 

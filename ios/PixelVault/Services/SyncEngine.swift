@@ -103,7 +103,10 @@ final class SyncEngine: ObservableObject {
     @Published private(set) var authorizationStatus: PHAuthorizationStatus
     @Published private(set) var credentials: PairingCredentials? {
         didSet {
-            BackgroundTransferCoordinator.shared.updateCachedTlsFingerprint(credentials?.tlsFingerprintHex)
+            BackgroundTransferCoordinator.shared.updateCachedTlsFingerprint(
+                credentials?.tlsFingerprintHex,
+                relayBaseUrl: credentials?.relayBaseUrl,
+            )
         }
     }
     @Published private(set) var items: [InventoryItem] = []
@@ -113,7 +116,7 @@ final class SyncEngine: ObservableObject {
     @Published private(set) var isSyncing: Bool = false
     @Published private(set) var isCheckingConnection: Bool = false
     @Published private(set) var hasCompletedScan: Bool = false
-    @Published private(set) var statusMessage: String = "Listo"
+    @Published private(set) var statusMessage: String = L10n.t("Listo", "Ready")
     @Published private(set) var lastError: String?
     @Published var autoSyncEnabled: Bool {
         didSet {
@@ -401,8 +404,16 @@ final class SyncEngine: ObservableObject {
         await inventoryStore.flush()
         items = await inventoryStore.allItems()
 
+        guard isProPlanActive else {
+            syncTask?.cancel()
+            BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: BackgroundTransferCoordinator.bgProcessingTaskIdentifier)
+            await dismissAllLiveActivitiesImmediately()
+            return
+        }
+
         let activeBgCount = BackgroundTransferCoordinator.shared.activeAssetIds().count
-        let shouldContinueInBackground = credentials != nil
+        let shouldContinueInBackground = isProPlanActive
+            && credentials != nil
             && (authorizationStatus == .authorized || authorizationStatus == .limited)
             && (isForegroundSyncActive || activeBgCount > 0 || (autoSyncEnabled && pendingCount > 0))
 
@@ -418,34 +429,37 @@ final class SyncEngine: ObservableObject {
         guard allowCellularSync || isOnLocalInterface else { return }
 
         var bgTaskId = UIBackgroundTaskIdentifier.invalid
+        let endBgTask: @MainActor () -> Void = {
+            if bgTaskId != .invalid {
+                let id = bgTaskId
+                bgTaskId = .invalid
+                UIApplication.shared.endBackgroundTask(id)
+            }
+        }
         bgTaskId = UIApplication.shared.beginBackgroundTask(withName: "PixelVaultBackgroundHandoff") { [weak self] in
             Task { @MainActor [weak self] in
-                guard let self else { return }
-                self.backgroundHandoffTask?.cancel()
-                await self.adoptRemainingForegroundTransfers()
-                await self.inventoryStore.flush()
-                self.items = await self.inventoryStore.allItems()
-                self.publishWidgetSnapshot(forceTimelineReload: true)
-                if bgTaskId != .invalid {
-                    UIApplication.shared.endBackgroundTask(bgTaskId)
-                    bgTaskId = .invalid
-                }
+                self?.backgroundHandoffTask?.cancel()
+                self?.publishWidgetSnapshot(forceTimelineReload: false)
+                endBgTask()
             }
         }
 
         backgroundHandoffTask?.cancel()
         backgroundHandoffTask = Task { @MainActor [weak self] in
-            guard let self else { return }
-            await self.performBackgroundHandoff()
-            if bgTaskId != .invalid {
-                UIApplication.shared.endBackgroundTask(bgTaskId)
-                bgTaskId = .invalid
+            guard let self else {
+                endBgTask()
+                return
             }
+            await self.performBackgroundHandoff()
+            endBgTask()
         }
     }
 
     func scheduleBackgroundProcessingIfNeeded() {
-        guard credentials != nil else { return }
+        guard credentials != nil, isProPlanActive else {
+            BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: BackgroundTransferCoordinator.bgProcessingTaskIdentifier)
+            return
+        }
         let hasPending = pendingCount > 0 || !BackgroundTransferCoordinator.shared.activeAssetIds().isEmpty
         guard hasPending else {
             BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: BackgroundTransferCoordinator.bgProcessingTaskIdentifier)
@@ -475,7 +489,9 @@ final class SyncEngine: ObservableObject {
             self.credentials = KeychainStore.load()
             self.authorizationStatus = PHPhotoLibrary.authorizationStatus(for: .readWrite)
             guard let creds = self.credentials,
+                  creds.isProPlanActive,
                   self.authorizationStatus == .authorized || self.authorizationStatus == .limited else {
+                BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: BackgroundTransferCoordinator.bgProcessingTaskIdentifier)
                 return true
             }
             guard self.allowCellularSync || self.isOnLocalInterface else {
@@ -565,45 +581,45 @@ final class SyncEngine: ObservableObject {
 
         await startOrUpdateLiveActivity(
             PixelVaultSyncAttributes.ContentState(
-                statusTitle: "Iniciando respaldo...",
-                currentFilename: "Analizando fototeca",
+                statusTitle: L10n.t("Iniciando respaldo...", "Starting backup..."),
+                currentFilename: L10n.t("Analizando fototeca", "Scanning photo library"),
                 upcomingFilenames: [],
                 completedFiles: 0,
                 totalFiles: max(pendingCount, 1),
                 currentFileChunksDone: 0,
                 currentFileTotalChunks: 1,
                 overallProgress: 0.02,
-                routeLabel: activeEndpoint?.routeKind.rawValue ?? "Buscando Pixel",
+                routeLabel: activeEndpoint?.routeKind.rawValue ?? L10n.t("Buscando receptor", "Searching receiver"),
                 isFinished: false
             ),
             force: true
         )
 
         guard authorizationStatus == .authorized || authorizationStatus == .limited else {
-            let msg = "Concede acceso a tu fototeca en receptorVault."
+            let msg = L10n.t("Concede acceso a tu fototeca en GaleryBridge.", "Grant access to your photo library in GaleryBridge.")
             statusMessage = msg
             await finishLiveActivity(
-                title: "Permiso de Fotos requerido",
-                filename: "Abrir PixelVault",
+                title: L10n.t("Permiso de Fotos requerido", "Photos permission required"),
+                filename: L10n.t("Abrir GaleryBridge", "Open GaleryBridge"),
                 completed: 0,
                 total: 1,
                 progress: 0,
-                routeLabel: "Permisos",
+                routeLabel: L10n.t("Permisos", "Permissions"),
                 errorMessage: msg
             )
             return
         }
 
         guard credentials != nil else {
-            let msg = "Empareja tu dispositivo receptor primero."
+            let msg = L10n.t("Empareja tu dispositivo receptor primero.", "Pair your receiver device first.")
             statusMessage = msg
             await finishLiveActivity(
-                title: "Pixel no emparejado",
-                filename: "Escanea QR en receptorVault",
+                title: L10n.t("Receptor no emparejado", "Receiver not paired"),
+                filename: L10n.t("Escanea QR en GaleryBridge", "Scan QR in GaleryBridge"),
                 completed: 0,
                 total: 1,
                 progress: 0,
-                routeLabel: "Sin vínculo",
+                routeLabel: L10n.t("Sin vínculo", "Unpaired"),
                 errorMessage: msg
             )
             return
@@ -615,15 +631,15 @@ final class SyncEngine: ObservableObject {
         await scanPhotoLibrary()
         let queue = await inventoryStore.pendingQueue()
         if queue.isEmpty && !isSyncing && syncTask == nil {
-            statusMessage = "Todo el contenido ya está enviado al receptor."
+            statusMessage = L10n.t("Todo el contenido ya está enviado al receptor.", "All content has already been sent to the receiver.")
             publishWidgetSnapshot(forceTimelineReload: true)
             await finishLiveActivity(
-                title: "Galería al día",
-                filename: items.first(where: { $0.state.isCompletedOnPixel })?.filename ?? "Sin archivos nuevos",
+                title: L10n.t("Galería al día", "Gallery up to date"),
+                filename: items.first(where: { $0.state.isCompletedOnPixel })?.filename ?? L10n.t("Sin archivos nuevos", "No new files"),
                 completed: 1,
                 total: 1,
                 progress: 1.0,
-                routeLabel: activeEndpoint?.routeKind.rawValue ?? "Completado",
+                routeLabel: activeEndpoint?.routeKind.rawValue ?? L10n.t("Completado", "Complete"),
                 errorMessage: nil
             )
             return
@@ -928,11 +944,19 @@ final class SyncEngine: ObservableObject {
             }()
             let cleanAlias = health.alias?.trimmingCharacters(in: .whitespacesAndNewlines)
             let cleanFolder = pairResp.folderName?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let cleanE2ee = pairResp.e2eeKey?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let hasE2eeKey = !(cleanE2ee?.isEmpty ?? true)
             let rawRelay = (pairResp.relayUrl ?? relayBaseUrl)
                 .trimmingCharacters(in: .whitespacesAndNewlines)
                 .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-            let cleanRelay = rawRelay.isEmpty ? "https://159-54-142-160.sslip.io" : rawRelay
-            let cleanE2ee = pairResp.e2eeKey?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let cleanRelay: String
+            if !rawRelay.isEmpty {
+                cleanRelay = rawRelay
+            } else if hasE2eeKey {
+                cleanRelay = "https://159-54-142-160.sslip.io"
+            } else {
+                cleanRelay = ""
+            }
             let creds = PairingCredentials(
                 deviceId: pairResp.deviceId,
                 accessToken: pairResp.accessToken,
@@ -946,12 +970,13 @@ final class SyncEngine: ObservableObject {
                 deviceFolderName: (cleanFolder?.isEmpty == false) ? cleanFolder : nil,
                 deviceName: resolvedDeviceName,
                 relayBaseUrl: cleanRelay.isEmpty ? nil : cleanRelay,
-                e2eeKeyHex: (cleanE2ee?.isEmpty == false) ? cleanE2ee : nil,
+                e2eeKeyHex: hasE2eeKey ? cleanE2ee : nil,
+                isProLicensed: hasE2eeKey,
             )
             try KeychainStore.save(creds)
             credentials = creds
             BackgroundTransferCoordinator.shared.updateCachedTlsFingerprint(fingerprint, relayBaseUrl: creds.relayBaseUrl)
-            statusMessage = "Emparejado correctamente."
+            statusMessage = L10n.t("Emparejado correctamente.", "Paired successfully.")
 
             if authorizationStatus == .authorized || authorizationStatus == .limited {
                 await scanPhotoLibrary()
@@ -960,7 +985,7 @@ final class SyncEngine: ObservableObject {
             return true
         } catch {
             lastError = error.localizedDescription
-            statusMessage = "Error al emparejar."
+            statusMessage = L10n.t("Error al emparejar.", "Pairing failed.")
             return false
         }
     }
@@ -1027,7 +1052,7 @@ final class SyncEngine: ObservableObject {
     func checkPixelConnection() async -> Bool {
         guard let creds = credentials else {
             activeEndpoint = nil
-            statusMessage = "Vincula un dispositivo receptor para comprobar la conexión."
+            statusMessage = L10n.t("Vincula un dispositivo receptor para comprobar la conexión.", "Pair a receiver device to check the connection.")
             return false
         }
         if isSyncing {
@@ -1038,7 +1063,7 @@ final class SyncEngine: ObservableObject {
         }
         guard allowCellularSync || isOnLocalInterface else {
             activeEndpoint = nil
-            statusMessage = "En espera de Wi-Fi (datos móviles desactivados)."
+            statusMessage = L10n.t("En espera de Wi-Fi (datos móviles desactivados).", "Waiting for Wi-Fi (cellular data disabled).")
             return false
         }
 
@@ -1046,7 +1071,7 @@ final class SyncEngine: ObservableObject {
         defer { isCheckingConnection = false }
 
         lastError = nil
-        statusMessage = "Comprobando conexión con el receptor..."
+        statusMessage = L10n.t("Comprobando conexión con el receptor...", "Checking connection to receiver...")
 
         let tlsSession = PinnedTlsSession(
             expectedFingerprintHex: creds.tlsFingerprintHex,
@@ -1066,13 +1091,13 @@ final class SyncEngine: ObservableObject {
                 credentials = updated
             }
             statusMessage = pendingCount > 0
-                ? "Pixel listo vía \(endpoint.routeKind.rawValue). \(pendingCount) pendientes."
-                : "Conectado vía \(endpoint.routeKind.rawValue)."
+                ? L10n.t("Receptor listo vía \(endpoint.routeKind.rawValue). \(pendingCount) pendientes.", "Receiver ready via \(endpoint.routeKind.rawValue). \(pendingCount) pending.")
+                : L10n.t("Conectado vía \(endpoint.routeKind.rawValue).", "Connected via \(endpoint.routeKind.rawValue).")
             return true
         } else {
             activeEndpoint = nil
             lastError = resolution.errorDetail
-            statusMessage = "No se pudo conectar con el receptor."
+            statusMessage = L10n.t("No se pudo conectar con el receptor.", "Could not connect to receiver.")
             return false
         }
     }
@@ -2220,6 +2245,8 @@ final class SyncEngine: ObservableObject {
                     routeLabel: transfer.endpoint.routeKind.rawValue,
                     allowsCellular: allowCellularSync,
                     targetFolder: transfer.targetFolder,
+                    relayBaseUrl: transfer.endpoint.relayBaseUrl,
+                    pixelId: transfer.endpoint.pixelId ?? credentials.pixelId,
                 )
                 preserveStagingOnReturn = adopted
                 updateSyncingIndicator()
@@ -2258,6 +2285,8 @@ final class SyncEngine: ObservableObject {
                     routeLabel: transfer.endpoint.routeKind.rawValue,
                     allowsCellular: allowCellularSync,
                     targetFolder: transfer.targetFolder,
+                    relayBaseUrl: transfer.endpoint.relayBaseUrl,
+                    pixelId: transfer.endpoint.pixelId ?? credentials.pixelId,
                 )
                 preserveStagingOnReturn = adopted
                 updateSyncingIndicator()
@@ -2282,10 +2311,9 @@ final class SyncEngine: ObservableObject {
         }
     }
 
-    private var isProPlanActive: Bool {
+    var isProPlanActive: Bool {
         guard let creds = credentials ?? KeychainStore.load() else { return false }
-        let relay = creds.relayBaseUrl?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return !relay.isEmpty && !(creds.e2eeKeyHex?.isEmpty ?? true)
+        return creds.isProPlanActive
     }
 
     private func performBackgroundHandoff() async {
@@ -2293,7 +2321,10 @@ final class SyncEngine: ObservableObject {
         // Background URLSession handoff (screen-off 24/7 sync) is exclusive to GaleryBridge Pro.
         guard isProPlanActive else {
             syncTask?.cancel()
-            statusMessage = "Plan Gratuito: mantén ambos dispositivos encendidos para continuar (activa Pro para respaldo 24/7 en segundo plano)."
+            statusMessage = L10n.t(
+                "Plan Gratuito: mantén ambos dispositivos encendidos para continuar (activa Pro para respaldo 24/7 en segundo plano).",
+                "Free Plan: keep both devices awake to continue (activate Pro for 24/7 background backup).",
+            )
             return
         }
 
@@ -2439,9 +2470,17 @@ final class SyncEngine: ObservableObject {
             return lhs.createdAtISO < rhs.createdAtISO
         }
 
-        let preferredChunkBytes = endpoint.routeKind == .lan
-            ? Self.backgroundLanChunkBytes
-            : Self.backgroundRemoteChunkBytes
+        let constrained = isConstrainedPerformanceMode
+        let preferredChunkBytes: Int
+        if constrained {
+            preferredChunkBytes = endpoint.routeKind == .lan
+                ? (8 * 1024 * 1024)
+                : (4 * 1024 * 1024)
+        } else {
+            preferredChunkBytes = endpoint.routeKind == .lan
+                ? Self.backgroundLanChunkBytes
+                : Self.backgroundRemoteChunkBytes
+        }
 
         var totalJobsQueued = existingActiveJobs
         var stagedBytes = BackgroundTransferCoordinator.shared.stagedDiskBytes()
@@ -2461,7 +2500,7 @@ final class SyncEngine: ObservableObject {
 
         guard !candidates.isEmpty else { return }
 
-        let maxParallelPrep = 3
+        let maxParallelPrep = constrained ? 1 : 3
         await withTaskGroup(of: Void.self) { group in
             var nextIdx = 0
 
@@ -2603,7 +2642,10 @@ final class SyncEngine: ObservableObject {
                     if failedCount == 0 {
                         lastError = nil
                     }
-                    statusMessage = "Respaldo al receptor completado. Verificado en tu dispositivo receptor."
+                    statusMessage = L10n.t(
+                        "Respaldo completado. Verificado en tu dispositivo receptor.",
+                        "Backup complete. Verified on your receiver device.",
+                    )
                 }
             }
             publishWidgetSnapshot(forceTimelineReload: bgDone)
@@ -2612,7 +2654,7 @@ final class SyncEngine: ObservableObject {
                 await triggerAutoDeletePromptIfNeeded()
             }
 
-        case .jobCompleteNeedsVerification(let assetId, let transferId, let sha256, let host, let port, let errorMessage):
+        case .jobCompleteNeedsVerification(let assetId, let transferId, let sha256, let host, let port, let relayBaseUrl, let pixelId, let errorMessage):
             guard let creds = KeychainStore.load() else { return }
             let tlsSession = PinnedTlsSession(
                 expectedFingerprintHex: creds.tlsFingerprintHex,
@@ -2620,7 +2662,24 @@ final class SyncEngine: ObservableObject {
             )
             defer { tlsSession.invalidate() }
 
-            if let statusURL = makeURL(host: host, port: port, path: "/v1/transfers/\(transferId)"),
+            let verifyEndpoint: DiscoveredPixel? = {
+                if let relay = relayBaseUrl?.trimmingCharacters(in: .whitespacesAndNewlines), !relay.isEmpty {
+                    return DiscoveredPixel(
+                        name: "Relay",
+                        host: host,
+                        port: port,
+                        pixelId: (pixelId?.isEmpty == false) ? pixelId : creds.pixelId,
+                        fingerprintPrefix: nil,
+                        routeKind: .relay,
+                        relayBaseUrl: relay,
+                    )
+                }
+                return nil
+            }()
+            let statusURL = verifyEndpoint.flatMap { makeURL(for: $0, path: "/v1/transfers/\(transferId)") }
+                ?? makeURL(host: host, port: port, path: "/v1/transfers/\(transferId)")
+
+            if let statusURL,
                let statusResp: TransferStatusResponse = try? await performJSONRequest(
                    session: tlsSession.session,
                    url: statusURL,
@@ -3172,7 +3231,7 @@ final class SyncEngine: ObservableObject {
                 if !satisfied {
                     if self.isForegroundSyncActive {
                         self.stopSync()
-                        self.statusMessage = "Sin conexión a internet. Se reanudará al reconectar."
+                        self.statusMessage = L10n.t("Sin conexión a internet. Se reanudará al reconectar.", "No internet connection. Will resume when reconnected.")
                     }
                     return
                 }
@@ -3183,7 +3242,7 @@ final class SyncEngine: ObservableObject {
                     if !self.allowCellularSync {
                         if self.isForegroundSyncActive {
                             self.stopSync()
-                            self.statusMessage = "En espera de Wi-Fi (datos móviles desactivados)."
+                            self.statusMessage = L10n.t("En espera de Wi-Fi (datos móviles desactivados).", "Waiting for Wi-Fi (cellular data disabled).")
                         }
                         return
                     }
@@ -3590,25 +3649,31 @@ final class SyncEngine: ObservableObject {
             await target.update(content)
         }
         let targetIds = Set(targets.map(\.id))
-        liveActivityDismissTask = Task { [weak self] in
+        liveActivityDismissTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 3_000_000_000)
-            guard !Task.isCancelled else { return }
-            await MainActor.run {
-                guard let self else { return }
-                guard !self.isForegroundSyncActive && BackgroundTransferCoordinator.shared.activeAssetIds().isEmpty else {
+            guard let self,
+                  !Task.isCancelled,
+                  !self.isForegroundSyncActive,
+                  BackgroundTransferCoordinator.shared.activeAssetIds().isEmpty else {
+                return
+            }
+            var currentTargets = Activity<PixelVaultSyncAttributes>.activities.filter { targetIds.contains($0.id) }
+            if let tracked = self.liveActivity,
+               targetIds.contains(tracked.id),
+               !currentTargets.contains(where: { $0.id == tracked.id }) {
+                currentTargets.append(tracked)
+            }
+            for target in currentTargets {
+                guard !Task.isCancelled,
+                      !self.isForegroundSyncActive,
+                      BackgroundTransferCoordinator.shared.activeAssetIds().isEmpty else {
                     return
                 }
-                Task {
-                    let currentTargets = Activity<PixelVaultSyncAttributes>.activities.filter { targetIds.contains($0.id) }
-                    for target in currentTargets {
-                        await target.end(content, dismissalPolicy: .immediate)
-                        print("[LiveActivity] Ended immediately after brief completion id=\(target.id) title=\(title)")
-                    }
-                    if let tracked = self.liveActivity, targetIds.contains(tracked.id) {
-                        await tracked.end(content, dismissalPolicy: .immediate)
-                        self.liveActivity = nil
-                    }
-                }
+                await target.end(content, dismissalPolicy: .immediate)
+                print("[LiveActivity] Ended immediately after brief completion id=\(target.id) title=\(title)")
+            }
+            if let tracked = self.liveActivity, targetIds.contains(tracked.id) {
+                self.liveActivity = nil
             }
         }
     }

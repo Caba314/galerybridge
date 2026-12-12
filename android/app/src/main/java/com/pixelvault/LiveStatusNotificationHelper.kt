@@ -91,6 +91,13 @@ object LiveStatusNotificationHelper {
     private fun applyLiveUpdatePromotion(builder: Notification.Builder, shortChipText: String?) {
         val extras = Bundle()
         extras.putBoolean("android.requestPromotedOngoing", true)
+        runCatching {
+            val method = Notification.Builder::class.java.getMethod(
+                "setRequestPromotedOngoing",
+                Boolean::class.javaPrimitiveType,
+            )
+            method.invoke(builder, true)
+        }
         if (!shortChipText.isNullOrBlank()) {
             val trimmed = shortChipText.take(7)
             extras.putString("android.shortCriticalText", trimmed)

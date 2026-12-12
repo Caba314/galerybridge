@@ -299,7 +299,7 @@ struct PairingView: View {
                         .padding(.vertical, 8)
                         .padding(.horizontal, 12)
                         .background(
-                            (isSelected ? Color.green.opacity(0.14) : Color.white.opacity(0.05)),
+                            (isSelected ? Color.green.opacity(0.14) : Color.appSubtleFill),
                             in: RoundedRectangle(cornerRadius: 12, style: .continuous),
                         )
                     }

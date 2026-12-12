@@ -119,9 +119,7 @@ struct SettingsTabView: View {
     }
 
     private var isProPlanActive: Bool {
-        guard let creds = engine.credentials else { return false }
-        let relay = creds.relayBaseUrl?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return !relay.isEmpty && !(creds.e2eeKeyHex?.isEmpty ?? true)
+        engine.credentials?.isProPlanActive ?? false
     }
 
     private var pairedPixelSummary: String {
@@ -134,7 +132,7 @@ struct SettingsTabView: View {
             return friendlyRouteLabel(for: ep.routeKind)
         }
         guard let creds = engine.credentials else { return L10n.t("No configurado", "Not configured") }
-        if let relay = creds.relayBaseUrl, !relay.isEmpty {
+        if creds.hasActiveRelayRoute {
             return L10n.t("Automático (Relay E2EE)", "Automatic (E2EE Relay)")
         }
         if !creds.remoteHost.isEmpty {
@@ -178,7 +176,7 @@ private struct ConnectionSettingsView: View {
         }
         if !(1...65535).contains(parsedRemotePort) {
             return L10n.t(
-                "El puerto red remota debe estar entre 1 y 65535.",
+                "El puerto remoto debe estar entre 1 y 65535.",
                 "Remote network port must be between 1 and 65535.",
             )
         }
@@ -225,7 +223,7 @@ private struct ConnectionSettingsView: View {
                 }
 
                 LabeledContent(L10n.t("Acceso remoto (4G/5G)", "Remote access (4G/5G)")) {
-                    let hasRelay = !(engine.credentials?.relayBaseUrl?.isEmpty ?? true)
+                    let hasRelay = engine.credentials?.hasActiveRelayRoute ?? false
                     let hasTailscale = !(engine.credentials?.remoteHost.isEmpty ?? true)
                     if hasTailscale && hasRelay {
                         Text(L10n.t("Tailscale + Relay E2EE", "Tailscale + E2EE Relay"))
@@ -409,8 +407,19 @@ private struct ConnectionSettingsView: View {
         .onAppear {
             loadCredentials()
         }
-        .onChange(of: engine.credentials) { _, _ in
-            loadCredentials()
+        .onChange(of: engine.credentials) { oldValue, newValue in
+            let prevRemoteHost = oldValue?.remoteHost ?? ""
+            let prevRemotePort = String(oldValue?.remotePort ?? 8443)
+            let prevRelayUrl = oldValue?.relayBaseUrl ?? ""
+            if remoteHostInput == prevRemoteHost {
+                remoteHostInput = newValue?.remoteHost ?? ""
+            }
+            if remotePortInput == prevRemotePort {
+                remotePortInput = String(newValue?.remotePort ?? 8443)
+            }
+            if relayUrlInput == prevRelayUrl {
+                relayUrlInput = newValue?.relayBaseUrl ?? ""
+            }
         }
     }
 
@@ -462,7 +471,7 @@ private struct AdvancedNetworkView: View {
         }
         if !cleanRemoteHost.isEmpty && !(1...65535).contains(parsedRemotePort) {
             return L10n.t(
-                "El puerto red remota debe estar entre 1 y 65535.",
+                "El puerto remoto debe estar entre 1 y 65535.",
                 "Remote network port must be between 1 and 65535.",
             )
         }
@@ -521,7 +530,7 @@ private struct AdvancedNetworkView: View {
                 }
 
                 Section {
-                    LabeledContent(L10n.t("Host remoto red remota", "Remote network host")) {
+                    LabeledContent(L10n.t("Host remoto (Tailscale)", "Remote network host")) {
                         TextField(L10n.t("100.x.x.x o .ts.net", "100.x.x.x or .ts.net"), text: $remoteHostInput)
                             .multilineTextAlignment(.trailing)
                             .keyboardType(.asciiCapable)
@@ -578,8 +587,23 @@ private struct AdvancedNetworkView: View {
         .onAppear {
             loadCredentials()
         }
-        .onChange(of: engine.credentials) { _, _ in
-            loadCredentials()
+        .onChange(of: engine.credentials) { oldValue, newValue in
+            let prevLanHost = oldValue?.lastKnownLanHost ?? ""
+            let prevLanPort = String(oldValue?.lastKnownLanPort ?? 8443)
+            let prevRemoteHost = oldValue?.remoteHost ?? ""
+            let prevRemotePort = String(oldValue?.remotePort ?? 8443)
+            if lanHostInput == prevLanHost {
+                lanHostInput = newValue?.lastKnownLanHost ?? ""
+            }
+            if lanPortInput == prevLanPort {
+                lanPortInput = String(newValue?.lastKnownLanPort ?? 8443)
+            }
+            if remoteHostInput == prevRemoteHost {
+                remoteHostInput = newValue?.remoteHost ?? ""
+            }
+            if remotePortInput == prevRemotePort {
+                remotePortInput = String(newValue?.remotePort ?? 8443)
+            }
         }
     }
 

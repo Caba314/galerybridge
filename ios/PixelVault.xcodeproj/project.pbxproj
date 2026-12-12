@@ -27,6 +27,7 @@
 		B10000120000000000000012 /* ActivityTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200001B000000000000001B /* ActivityTabView.swift */; };
 		B10000130000000000000013 /* SettingsTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200001C000000000000001C /* SettingsTabView.swift */; };
 		B10000140000000000000014 /* BackgroundTransferCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200001D000000000000001D /* BackgroundTransferCoordinator.swift */; };
+		B10000150000000000000015 /* AdGateController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200001E000000000000001E /* AdGateController.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -78,6 +79,7 @@
 		B200001B000000000000001B /* ActivityTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityTabView.swift; sourceTree = "<group>"; };
 		B200001C000000000000001C /* SettingsTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsTabView.swift; sourceTree = "<group>"; };
 		B200001D000000000000001D /* BackgroundTransferCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundTransferCoordinator.swift; sourceTree = "<group>"; };
+		B200001E000000000000001E /* AdGateController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdGateController.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -150,6 +152,7 @@
 				B20000080000000000000008 /* TransferInventoryStore.swift */,
 				B20000090000000000000009 /* SyncEngine.swift */,
 				B200001D000000000000001D /* BackgroundTransferCoordinator.swift */,
+				B200001E000000000000001E /* AdGateController.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -300,6 +303,7 @@
 				B10000120000000000000012 /* ActivityTabView.swift in Sources */,
 				B10000130000000000000013 /* SettingsTabView.swift in Sources */,
 				B10000140000000000000014 /* BackgroundTransferCoordinator.swift in Sources */,
+				B10000150000000000000015 /* AdGateController.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -369,7 +373,7 @@
 				CODE_SIGN_ENTITLEMENTS = PixelVault/PixelVault.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				DEVELOPMENT_TEAM = A4HSKRTCZ3;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = PixelVault/Info.plist;
@@ -378,7 +382,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.8;
+				MARKETING_VERSION = 1.0.9;
 				PRODUCT_BUNDLE_IDENTIFIER = com.pixelvault.ios;
 				PRODUCT_NAME = PixelVault;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -396,7 +400,7 @@
 				CODE_SIGN_ENTITLEMENTS = PixelVault/PixelVault.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				DEVELOPMENT_TEAM = A4HSKRTCZ3;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = PixelVault/Info.plist;
@@ -405,7 +409,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.8;
+				MARKETING_VERSION = 1.0.9;
 				PRODUCT_BUNDLE_IDENTIFIER = com.pixelvault.ios;
 				PRODUCT_NAME = PixelVault;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -423,7 +427,7 @@
 				CODE_SIGN_ENTITLEMENTS = PixelVaultWidgets/PixelVaultWidgets.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				DEVELOPMENT_TEAM = A4HSKRTCZ3;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = PixelVaultWidgets/Info.plist;
@@ -433,7 +437,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.8;
+				MARKETING_VERSION = 1.0.9;
 				PRODUCT_BUNDLE_IDENTIFIER = com.pixelvault.ios.widgets;
 				PRODUCT_NAME = PixelVaultWidgets;
 				SKIP_INSTALL = YES;
@@ -452,7 +456,7 @@
 				CODE_SIGN_ENTITLEMENTS = PixelVaultWidgets/PixelVaultWidgets.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				DEVELOPMENT_TEAM = A4HSKRTCZ3;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = PixelVaultWidgets/Info.plist;
@@ -462,7 +466,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.8;
+				MARKETING_VERSION = 1.0.9;
 				PRODUCT_BUNDLE_IDENTIFIER = com.pixelvault.ios.widgets;
 				PRODUCT_NAME = PixelVaultWidgets;
 				SKIP_INSTALL = YES;

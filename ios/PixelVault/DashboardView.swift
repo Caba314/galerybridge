@@ -93,7 +93,8 @@ enum AppUpdateChecker {
     private static func normalizeVersion(_ raw: String) -> String {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         let noPrefix = trimmed.hasPrefix("v") || trimmed.hasPrefix("V") ? String(trimmed.dropFirst()) : trimmed
-        return noPrefix.components(separatedBy: "-").first ?? noPrefix
+        let withoutBuild = noPrefix.components(separatedBy: "+").first ?? noPrefix
+        return withoutBuild.components(separatedBy: "-").first ?? withoutBuild
     }
 
     private static func isNewerVersion(remote: String, current: String) -> Bool {
@@ -128,15 +129,43 @@ enum AppUpdateChecker {
     }
 }
 
+private enum DashboardAlert: Identifiable {
+    case update(AppUpdateInfo)
+    case manualDelete
+    case unpair
+
+    var id: String {
+        switch self {
+        case .update(let info): return "update-\(info.id)"
+        case .manualDelete: return "manualDelete"
+        case .unpair: return "unpair"
+        }
+    }
+}
+
 struct DashboardView: View {
     @ObservedObject var engine: SyncEngine
     @Environment(\.openURL) private var openURL
 
     @State private var selectedTab: PixelVaultTab = .home
     @State private var showPairingSheet: Bool = false
-    @State private var showManualDeleteConfirm: Bool = false
-    @State private var showUnpairConfirm: Bool = false
-    @State private var availableUpdate: AppUpdateInfo? = nil
+    @State private var activeAlert: DashboardAlert? = nil
+
+    private var activeAlertTitle: String {
+        switch activeAlert {
+        case .update(let info):
+            return L10n.t(
+                "Actualización disponible (v\(info.latestVersion))",
+                "Update available (v\(info.latestVersion))",
+            )
+        case .manualDelete:
+            return L10n.t("¿Confirmas que ya están en tu galería?", "Confirm they are in your gallery?")
+        case .unpair:
+            return L10n.t("Desvincular este iPhone", "Unpair this iPhone")
+        case nil:
+            return ""
+        }
+    }
 
     var body: some View {
         TabView(selection: $selectedTab) {
@@ -152,7 +181,7 @@ struct DashboardView: View {
 
             ActivityTabView(
                 engine: engine,
-                onRequestManualDelete: { showManualDeleteConfirm = true },
+                onRequestManualDelete: { activeAlert = .manualDelete },
                 onOpenPairing: { showPairingSheet = true },
             )
             .tabItem {
@@ -163,7 +192,7 @@ struct DashboardView: View {
 
             SettingsTabView(
                 engine: engine,
-                onRequestUnpair: { showUnpairConfirm = true },
+                onRequestUnpair: { activeAlert = .unpair },
             )
             .tabItem {
                 Label(L10n.t("Configuración", "Settings"), systemImage: "gearshape.fill")
@@ -172,8 +201,8 @@ struct DashboardView: View {
         }
         .tint(.blue)
         .task {
-            if let update = await AppUpdateChecker.checkForUpdate() {
-                availableUpdate = update
+            if let update = await AppUpdateChecker.checkForUpdate(), activeAlert == nil {
+                activeAlert = .update(update)
             }
         }
         .sheet(isPresented: $showPairingSheet) {
@@ -182,27 +211,42 @@ struct DashboardView: View {
             }
         }
         .alert(
-            L10n.t(
-                "Actualización disponible (v\(availableUpdate?.latestVersion ?? ""))",
-                "Update available (v\(availableUpdate?.latestVersion ?? ""))",
-            ),
+            activeAlertTitle,
             isPresented: Binding(
-                get: { availableUpdate != nil },
-                set: { if !$0 { availableUpdate = nil } },
+                get: { activeAlert != nil },
+                set: { if !$0 { activeAlert = nil } },
             ),
-        ) {
-            if let update = availableUpdate {
+            presenting: activeAlert,
+        ) { alert in
+            switch alert {
+            case .update(let update):
                 Button(L10n.t("Descargar .ipa", "Download .ipa")) {
                     openURL(update.downloadURL)
-                    availableUpdate = nil
+                    activeAlert = nil
                 }
                 Button(L10n.t("Más tarde", "Later"), role: .cancel) {
                     AppUpdateChecker.dismissVersion(update.latestVersion)
-                    availableUpdate = nil
+                    activeAlert = nil
                 }
+            case .manualDelete:
+                let awaitingCount = Set(engine.awaitingGooglePhotosItems.map(\.photoLibraryAssetId)).count
+                Button(
+                    L10n.t("Eliminar del iPhone (\(awaitingCount))", "Delete from iPhone (\(awaitingCount))"),
+                    role: .destructive,
+                ) {
+                    let ids = engine.awaitingGooglePhotosItems.map(\.assetId)
+                    Task { await engine.deleteVerifiedFromIPhone(assetIds: ids) }
+                }
+                Button(L10n.t("Cancelar", "Cancel"), role: .cancel) {}
+            case .unpair:
+                Button(L10n.t("Desvincular", "Unpair"), role: .destructive) {
+                    engine.unpair()
+                }
+                Button(L10n.t("Cancelar", "Cancel"), role: .cancel) {}
             }
-        } message: {
-            if let update = availableUpdate {
+        } message: { alert in
+            switch alert {
+            case .update(let update):
                 let notesBlock = update.releaseNotes.isEmpty ? "" : "\n\n\(update.releaseNotes)"
                 Text(
                     L10n.t(
@@ -210,44 +254,21 @@ struct DashboardView: View {
                         "A new version of GaleryBridge is available.\nInstalled: v\(update.currentVersion) → Latest: v\(update.latestVersion)\(notesBlock)\n\nDownload the .ipa file and install it via AltStore or SideStore.",
                     ),
                 )
+            case .manualDelete:
+                Text(
+                    L10n.t(
+                        "GaleryBridge no puede confirmar automáticamente la subida desde el Pixel hacia la nube de tu galería. Solo bórralos si ya verificaste en tu galería que están respaldados.",
+                        "GaleryBridge cannot automatically confirm the upload from your Pixel to your cloud gallery. Only delete them if you have already verified they are backed up.",
+                    ),
+                )
+            case .unpair:
+                Text(
+                    L10n.t(
+                        "Se eliminará el token guardado en Keychain y tendrás que ingresar un nuevo código desde el Pixel.",
+                        "The token saved in Keychain will be removed and you will need to enter a new code from your Pixel.",
+                    ),
+                )
             }
-        }
-        .alert(
-            L10n.t("¿Confirmas que ya están en tu galería?", "Confirm they are in your gallery?"),
-            isPresented: $showManualDeleteConfirm,
-        ) {
-            let awaitingCount = Set(engine.awaitingGooglePhotosItems.map(\.photoLibraryAssetId)).count
-            Button(
-                L10n.t("Eliminar del iPhone (\(awaitingCount))", "Delete from iPhone (\(awaitingCount))"),
-                role: .destructive,
-            ) {
-                let ids = engine.awaitingGooglePhotosItems.map(\.assetId)
-                Task { await engine.deleteVerifiedFromIPhone(assetIds: ids) }
-            }
-            Button(L10n.t("Cancelar", "Cancel"), role: .cancel) {}
-        } message: {
-            Text(
-                L10n.t(
-                    "GaleryBridge no puede confirmar automáticamente la subida desde el Pixel hacia la nube de tu galería. Solo bórralos si ya verificaste en tu galería que están respaldados.",
-                    "GaleryBridge cannot automatically confirm the upload from your Pixel to your cloud gallery. Only delete them if you have already verified they are backed up.",
-                ),
-            )
-        }
-        .alert(
-            L10n.t("Desvincular este iPhone", "Unpair this iPhone"),
-            isPresented: $showUnpairConfirm,
-        ) {
-            Button(L10n.t("Desvincular", "Unpair"), role: .destructive) {
-                engine.unpair()
-            }
-            Button(L10n.t("Cancelar", "Cancel"), role: .cancel) {}
-        } message: {
-            Text(
-                L10n.t(
-                    "Se eliminará el token guardado en Keychain y tendrás que ingresar un nuevo código desde el Pixel.",
-                    "The token saved in Keychain will be removed and you will need to enter a new code from your Pixel.",
-                ),
-            )
         }
     }
 }

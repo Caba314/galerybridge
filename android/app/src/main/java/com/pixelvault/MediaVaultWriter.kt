@@ -307,7 +307,12 @@ object MediaVaultWriter {
         for (collection in collections) {
             val toDelete = mutableListOf<Pair<Uri, String?>>()
             runCatching {
-                val (selection, args) = vaultMediaSelection()
+                val (baseSelection, args) = vaultMediaSelection()
+                val selection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    "$baseSelection AND ${MediaStore.MediaColumns.IS_PENDING} = 0"
+                } else {
+                    baseSelection
+                }
                 val projection = arrayOf(
                     MediaStore.MediaColumns._ID,
                     MediaStore.MediaColumns.DISPLAY_NAME,
@@ -346,7 +351,7 @@ object MediaVaultWriter {
                 } catch (_: IllegalArgumentException) {
                     removed = true
                 }
-                if (!removed && !dataPath.isNullOrBlank()) {
+                if (!removed && Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && !dataPath.isNullOrBlank()) {
                     val file = File(dataPath)
                     if (!file.exists() || file.delete()) {
                         removed = true
@@ -367,22 +372,29 @@ object MediaVaultWriter {
     }
 
     private fun vaultMediaSelection(): Pair<String, Array<String>> {
+        val basePictures = PixelVaultStore.BASE_MEDIA_FOLDER.trimEnd('/')
+        val baseMovies = if (basePictures.startsWith("${Environment.DIRECTORY_PICTURES}/", ignoreCase = true)) {
+            Environment.DIRECTORY_MOVIES + basePictures.substring(Environment.DIRECTORY_PICTURES.length)
+        } else {
+            "${Environment.DIRECTORY_MOVIES}/${basePictures.substringAfterLast('/')}"
+        }
+        val folders = linkedSetOf(
+            "$basePictures/%",
+            "$baseMovies/%",
+            "Pictures/GaleryBridge/%",
+            "Movies/GaleryBridge/%",
+            "Pictures/PixelVault/%",
+            "Movies/PixelVault/%",
+        )
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val col = MediaStore.MediaColumns.RELATIVE_PATH
-            "($col LIKE ? OR $col LIKE ? OR $col LIKE ? OR $col LIKE ?)" to arrayOf(
-                "Pictures/GaleryBridge/%",
-                "Movies/GaleryBridge/%",
-                "Pictures/PixelVault/%",
-                "Movies/PixelVault/%",
-            )
+            val clause = folders.joinToString(" OR ") { "$col LIKE ?" }
+            "($clause)" to folders.toTypedArray()
         } else {
             val col = MediaStore.MediaColumns.DATA
-            "($col LIKE ? OR $col LIKE ? OR $col LIKE ? OR $col LIKE ?)" to arrayOf(
-                "%/Pictures/GaleryBridge/%",
-                "%/Movies/GaleryBridge/%",
-                "%/Pictures/PixelVault/%",
-                "%/Movies/PixelVault/%",
-            )
+            val patterns = folders.map { "%/$it" }
+            val clause = patterns.joinToString(" OR ") { "$col LIKE ?" }
+            "($clause)" to patterns.toTypedArray()
         }
     }
 

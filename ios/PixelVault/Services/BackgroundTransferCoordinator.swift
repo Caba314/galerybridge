@@ -32,7 +32,7 @@ struct BackgroundUploadJob: Codable, Sendable {
 enum BackgroundTransferEvent: Sendable {
     case chunkProgress(assetId: String, uploadedChunks: Int, totalChunks: Int, filename: String, routeLabel: String)
     case jobCompleted(assetId: String, transferId: String, mediaStoreUri: String, targetFolder: String?, sha256: String, totalChunks: Int)
-    case jobCompleteNeedsVerification(assetId: String, transferId: String, sha256: String, host: String, port: Int, errorMessage: String)
+    case jobCompleteNeedsVerification(assetId: String, transferId: String, sha256: String, host: String, port: Int, relayBaseUrl: String?, pixelId: String?, errorMessage: String)
     case jobFailed(assetId: String, filename: String, errorMessage: String, needsEndpointRefresh: Bool)
     case eventsDrained(activeJobCount: Int, inFlightTaskCount: Int, systemCompletionHandler: (@Sendable () -> Void)?)
 }
@@ -670,6 +670,8 @@ final class BackgroundTransferCoordinator: NSObject, URLSessionDataDelegate, @un
                     sha256: job.sha256,
                     host: job.host,
                     port: job.port,
+                    relayBaseUrl: job.relayBaseUrl,
+                    pixelId: job.pixelId,
                     errorMessage: errMsg,
                 )
             }
@@ -761,6 +763,8 @@ final class BackgroundTransferCoordinator: NSObject, URLSessionDataDelegate, @un
                     sha256: job.sha256,
                     host: job.host,
                     port: job.port,
+                    relayBaseUrl: job.relayBaseUrl,
+                    pixelId: job.pixelId,
                     errorMessage: errMsg,
                 )
             }

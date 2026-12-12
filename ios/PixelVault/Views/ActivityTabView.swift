@@ -423,7 +423,7 @@ struct ActivityTabView: View {
                 .font(.subheadline)
                 .foregroundStyle(iconColor(for: item))
                 .frame(width: 26, height: 26)
-                .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .background(Color.appSubtleFill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(friendlyDisplayName(for: item))

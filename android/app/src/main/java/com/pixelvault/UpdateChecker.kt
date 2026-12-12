@@ -7,6 +7,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 object UpdateChecker {
 
@@ -22,6 +23,7 @@ object UpdateChecker {
 
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val isChecking = AtomicBoolean(false)
 
     data class UpdateInfo(
         val currentVersion: String,
@@ -45,75 +47,83 @@ object UpdateChecker {
             val lastCheck = prefs.getLong(KEY_LAST_CHECK_MS, 0L)
             if (now - lastCheck < CHECK_COOLDOWN_MS) return
         }
+        if (!isChecking.compareAndSet(false, true)) return
 
         val currentVersion = getInstalledVersionName(appContext)
-        executor.execute {
-            try {
-                val connection = (URL(RELEASES_API_URL).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "GET"
-                    connectTimeout = 5000
-                    readTimeout = 5000
-                    setRequestProperty("Accept", "application/vnd.github+json")
-                    setRequestProperty("User-Agent", "GaleryBridge-Android/$currentVersion")
-                }
-                val code = connection.responseCode
-                if (code != 200) {
-                    connection.disconnect()
-                    return@execute
-                }
-                val body = connection.inputStream.bufferedReader().use { it.readText() }
-                connection.disconnect()
+        val submitted = runCatching {
+            executor.execute {
+                var connection: HttpURLConnection? = null
+                try {
+                    connection = (URL(RELEASES_API_URL).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        connectTimeout = 5000
+                        readTimeout = 5000
+                        setRequestProperty("Accept", "application/vnd.github+json")
+                        setRequestProperty("User-Agent", "GaleryBridge-Android/$currentVersion")
+                    }
+                    val code = connection.responseCode
+                    if (code != 200) {
+                        return@execute
+                    }
+                    val body = connection.inputStream.bufferedReader().use { it.readText() }
 
-                prefs.edit().putLong(KEY_LAST_CHECK_MS, System.currentTimeMillis()).apply()
+                    prefs.edit().putLong(KEY_LAST_CHECK_MS, System.currentTimeMillis()).apply()
 
-                val json = JSONObject(body)
-                if (json.optBoolean("draft", false) || json.optBoolean("prerelease", false)) {
-                    return@execute
-                }
-                val tagName = json.optString("tag_name", "").trim()
-                val latestVersion = normalizeVersion(tagName)
-                if (latestVersion.isBlank() || !isNewerVersion(latestVersion, currentVersion)) {
-                    return@execute
-                }
+                    val json = JSONObject(body)
+                    if (json.optBoolean("draft", false) || json.optBoolean("prerelease", false)) {
+                        return@execute
+                    }
+                    val tagName = json.optString("tag_name", "").trim()
+                    val latestVersion = normalizeVersion(tagName)
+                    if (latestVersion.isBlank() || !isNewerVersion(latestVersion, currentVersion)) {
+                        return@execute
+                    }
 
-                if (!force) {
-                    val dismissed = prefs.getString(KEY_DISMISSED_VERSION, null)
-                    if (dismissed == latestVersion) return@execute
-                }
+                    if (!force) {
+                        val dismissed = prefs.getString(KEY_DISMISSED_VERSION, null)
+                        if (dismissed == latestVersion) return@execute
+                    }
 
-                val releasePageUrl = json.optString(
-                    "html_url",
-                    "https://github.com/Caba314/galerybridge/releases/latest",
-                ).trim()
-                var apkUrl: String? = null
-                val assets = json.optJSONArray("assets")
-                if (assets != null) {
-                    for (i in 0 until assets.length()) {
-                        val asset = assets.optJSONObject(i) ?: continue
-                        val name = asset.optString("name", "")
-                        if (name.endsWith(".apk", ignoreCase = true)) {
-                            val url = asset.optString("browser_download_url", "").trim()
-                            if (url.startsWith("https://")) {
-                                apkUrl = url
-                                break
+                    val releasePageUrl = json.optString(
+                        "html_url",
+                        "https://github.com/Caba314/galerybridge/releases/latest",
+                    ).trim()
+                    var apkUrl: String? = null
+                    val assets = json.optJSONArray("assets")
+                    if (assets != null) {
+                        for (i in 0 until assets.length()) {
+                            val asset = assets.optJSONObject(i) ?: continue
+                            val name = asset.optString("name", "")
+                            if (name.endsWith(".apk", ignoreCase = true)) {
+                                val url = asset.optString("browser_download_url", "").trim()
+                                if (url.startsWith("https://")) {
+                                    apkUrl = url
+                                    break
+                                }
                             }
                         }
                     }
-                }
 
-                val rawNotes = json.optString("body", "").trim()
-                val info = UpdateInfo(
-                    currentVersion = currentVersion,
-                    latestVersion = latestVersion,
-                    tagName = tagName.ifBlank { "v$latestVersion" },
-                    downloadUrl = apkUrl ?: releasePageUrl,
-                    releasePageUrl = releasePageUrl,
-                    releaseNotes = summarizeNotes(rawNotes),
-                )
-                mainHandler.post { onUpdateAvailable(info) }
-            } catch (_: Exception) {
-                // Silent fail when offline or rate-limited.
+                    val rawNotes = json.optString("body", "").trim()
+                    val info = UpdateInfo(
+                        currentVersion = currentVersion,
+                        latestVersion = latestVersion,
+                        tagName = tagName.ifBlank { "v$latestVersion" },
+                        downloadUrl = apkUrl ?: releasePageUrl,
+                        releasePageUrl = releasePageUrl,
+                        releaseNotes = summarizeNotes(rawNotes),
+                    )
+                    mainHandler.post { onUpdateAvailable(info) }
+                } catch (_: Exception) {
+                    // Silent fail when offline or rate-limited.
+                } finally {
+                    runCatching { connection?.disconnect() }
+                    isChecking.set(false)
+                }
             }
+        }.isSuccess
+        if (!submitted) {
+            isChecking.set(false)
         }
     }
 
@@ -136,7 +146,7 @@ object UpdateChecker {
     }
 
     private fun normalizeVersion(raw: String): String {
-        return raw.trim().removePrefix("v").removePrefix("V").substringBefore("-")
+        return raw.trim().removePrefix("v").removePrefix("V").substringBefore("-").substringBefore("+")
     }
 
     internal fun isNewerVersion(remote: String, current: String): Boolean {
