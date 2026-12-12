@@ -175,7 +175,7 @@ struct DashboardView: View {
     var body: some View {
         Group {
             if shouldShowOnboarding {
-                OnboardingCardsView { startPairing in
+                OnboardingCardsView(engine: engine) { startPairing in
                     hasCompletedOnboarding = true
                     if startPairing {
                         showPairingSheet = true
@@ -323,65 +323,22 @@ private struct OnboardingCardItem: Identifiable {
 }
 
 private struct OnboardingCardsView: View {
+    @ObservedObject var engine: SyncEngine
     let onFinish: (_ openPairing: Bool) -> Void
     @Environment(\.openURL) private var openURL
     @State private var currentPage: Int = 0
     @State private var selectedPlan: OnboardingPlanChoice = .proYearly
+    @State private var awaitingProConfirmation: Bool = false
+    @State private var licenseKeyInput: String = ""
+    @State private var isVerifyingLicense: Bool = false
+    @State private var licenseErrorMessage: String? = nil
 
     private static let stripeMonthlyURL = URL(string: "https://buy.stripe.com/3cIcN5cjHcep0zE5145EY01")!
     private static let stripeYearlyURL = URL(string: "https://buy.stripe.com/14AbJ11F31zL3LQ8dg5EY00")!
+    private static let licenseStatusURL = URL(string: "https://159-54-142-160.sslip.io/v1/license/status")!
 
-    private var infoCards: [OnboardingCardItem] {
-        [
-            OnboardingCardItem(
-                id: 0,
-                symbol: "photo.on.rectangle.angled",
-                accent: .blue,
-                badge: L10n.t("1 de 4 · Sin pérdida", "1 of 4 · Lossless"),
-                title: L10n.t("Tu galería en calidad 100% original", "Your gallery in 100% original quality"),
-                subtitle: L10n.t(
-                    "GaleryBridge transfiere tus fotos y videos directo a tu receptor sin compresión.",
-                    "GaleryBridge transfers your photos and videos straight to your receiver with zero compression.",
-                ),
-                bullets: [
-                    L10n.t("Conserva resolución, Live Photos, metadatos y formato original.", "Preserves full resolution, Live Photos, metadata, and original format."),
-                    L10n.t("Verificación SHA-256 en cada archivo enviado.", "SHA-256 integrity check on every transferred file."),
-                    L10n.t("Seguimiento en vivo en la Isla Dinámica y Pantalla Bloqueada.", "Live tracking on Dynamic Island and Lock Screen."),
-                ],
-            ),
-            OnboardingCardItem(
-                id: 1,
-                symbol: "lock.shield.fill",
-                accent: .indigo,
-                badge: L10n.t("2 de 4 · Privacidad", "2 of 4 · Privacy"),
-                title: L10n.t("Cifrado Zero-Knowledge y control total", "Zero-Knowledge encryption & full control"),
-                subtitle: L10n.t(
-                    "Tus archivos nunca se guardan ni pueden verse en servidores de terceros.",
-                    "Your files are never stored or readable on third-party servers.",
-                ),
-                bullets: [
-                    L10n.t("Conexión TLS con huella verificada y cifrado AES-256-GCM.", "Pinned TLS connection with AES-256-GCM end-to-end encryption."),
-                    L10n.t("Sin cuentas obligatorias ni rastreo de tu fototeca.", "No required accounts and zero photo-library tracking."),
-                    L10n.t("Tú decides cuándo liberar espacio después de verificar.", "You decide when to free up space after verifying."),
-                ],
-            ),
-            OnboardingCardItem(
-                id: 2,
-                symbol: "qrcode.viewfinder",
-                accent: .blue,
-                badge: L10n.t("3 de 4 · Rápido", "3 of 4 · Fast setup"),
-                title: L10n.t("Vincula en segundos", "Pair in seconds"),
-                subtitle: L10n.t(
-                    "Escanea el código QR o ingresa el código de 6 dígitos desde tu dispositivo receptor para empezar.",
-                    "Scan the QR code or enter the 6-digit code from your receiver device to get started.",
-                ),
-                bullets: [
-                    L10n.t("Detección automática en tu red Wi-Fi local.", "Automatic discovery on your local Wi-Fi network."),
-                    L10n.t("Compatible con iPhone, iPad, Android y pantallas divididas.", "Designed for iPhone, iPad, Android, and Split View."),
-                    L10n.t("Conecta fuera de casa con Relay E2EE o tu propia red Tailscale.", "Connect away from home with E2EE Relay or your own Tailscale network."),
-                ],
-            ),
-        ]
+    private var hasPhotosPermission: Bool {
+        engine.authorizationStatus == .authorized || engine.authorizationStatus == .limited
     }
 
     private var primaryCTALabel: String {
@@ -389,9 +346,9 @@ private struct OnboardingCardsView: View {
         case .free:
             return L10n.t("Comenzar gratis", "Start for free")
         case .proMonthly:
-            return L10n.t("Elegir Pro Mensual ($1.49/mes)", "Choose Pro Monthly ($1.49/mo)")
+            return L10n.t("Pagar Pro Mensual ($1.49/mes)", "Pay Pro Monthly ($1.49/mo)")
         case .proYearly:
-            return L10n.t("Elegir Pro Anual ($14.99/año)", "Choose Pro Yearly ($14.99/yr)")
+            return L10n.t("Pagar Pro Anual ($14.99/año)", "Pay Pro Yearly ($14.99/yr)")
         }
     }
 
@@ -401,10 +358,10 @@ private struct OnboardingCardsView: View {
                 Text("GaleryBridge")
                     .font(.title3.weight(.bold))
                 Spacer()
-                if currentPage < 3 {
+                if currentPage < 4 {
                     Button(L10n.t("Saltar", "Skip")) {
                         withAnimation(.easeInOut(duration: 0.25)) {
-                            currentPage = 3
+                            currentPage = 4
                         }
                     }
                     .font(.subheadline.weight(.semibold))
@@ -415,59 +372,149 @@ private struct OnboardingCardsView: View {
             .frame(maxWidth: 560)
 
             TabView(selection: $currentPage) {
-                ForEach(infoCards) { card in
-                    ScrollView(showsIndicators: false) {
-                        VStack(alignment: .leading, spacing: 18) {
-                            HStack(spacing: 12) {
-                                Image(systemName: card.symbol)
-                                    .font(.system(size: 28, weight: .semibold))
-                                    .foregroundStyle(card.accent)
-                                    .frame(width: 56, height: 56)
-                                    .background(card.accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                // Card 1: Lossless
+                infoCardView(
+                    OnboardingCardItem(
+                        id: 0,
+                        symbol: "photo.on.rectangle.angled",
+                        accent: .blue,
+                        badge: L10n.t("1 de 5 · Sin pérdida", "1 of 5 · Lossless"),
+                        title: L10n.t("Tu galería en calidad 100% original", "Your gallery in 100% original quality"),
+                        subtitle: L10n.t(
+                            "GaleryBridge transfiere tus fotos y videos directo a tu receptor sin compresión.",
+                            "GaleryBridge transfers your photos and videos straight to your receiver with zero compression.",
+                        ),
+                        bullets: [
+                            L10n.t("Conserva resolución, Live Photos, metadatos y formato original.", "Preserves full resolution, Live Photos, metadata, and original format."),
+                            L10n.t("Verificación SHA-256 en cada archivo enviado.", "SHA-256 integrity check on every transferred file."),
+                            L10n.t("Seguimiento en vivo en la Isla Dinámica y Pantalla Bloqueada.", "Live tracking on Dynamic Island and Lock Screen."),
+                        ],
+                    ),
+                )
+                .tag(0)
 
-                                Text(card.badge)
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(card.accent)
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 6)
-                                    .background(card.accent.opacity(0.12), in: Capsule())
-                            }
+                // Card 2: Privacy
+                infoCardView(
+                    OnboardingCardItem(
+                        id: 1,
+                        symbol: "lock.shield.fill",
+                        accent: .indigo,
+                        badge: L10n.t("2 de 5 · Privacidad", "2 of 5 · Privacy"),
+                        title: L10n.t("Cifrado Zero-Knowledge y control total", "Zero-Knowledge encryption & full control"),
+                        subtitle: L10n.t(
+                            "Tus archivos nunca se guardan ni pueden verse en servidores de terceros.",
+                            "Your files are never stored or readable on third-party servers.",
+                        ),
+                        bullets: [
+                            L10n.t("Conexión TLS con huella verificada y cifrado AES-256-GCM.", "Pinned TLS connection with AES-256-GCM end-to-end encryption."),
+                            L10n.t("Sin cuentas obligatorias ni rastreo de tu fototeca.", "No required accounts and zero photo-library tracking."),
+                            L10n.t("Tú decides cuándo liberar espacio después de verificar.", "You decide when to free up space after verifying."),
+                        ],
+                    ),
+                )
+                .tag(1)
 
-                            Text(card.title)
-                                .font(.title2.weight(.bold))
-                                .fixedSize(horizontal: false, vertical: true)
+                // Card 3: Interactive Permissions
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 18) {
+                        HStack(spacing: 12) {
+                            Image(systemName: hasPhotosPermission ? "checkmark.shield.fill" : "hand.raised.fill")
+                                .font(.system(size: 28, weight: .semibold))
+                                .foregroundStyle(hasPhotosPermission ? .green : .orange)
+                                .frame(width: 56, height: 56)
+                                .background(
+                                    (hasPhotosPermission ? Color.green : Color.orange).opacity(0.14),
+                                    in: RoundedRectangle(cornerRadius: 16, style: .continuous),
+                                )
 
-                            Text(card.subtitle)
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-
-                            Divider()
-
-                            VStack(alignment: .leading, spacing: 12) {
-                                ForEach(card.bullets, id: \.self) { bullet in
-                                    HStack(alignment: .top, spacing: 10) {
-                                        Image(systemName: "checkmark.circle.fill")
-                                            .font(.subheadline)
-                                            .foregroundStyle(card.accent)
-                                            .padding(.top, 2)
-                                        Text(bullet)
-                                            .font(.subheadline)
-                                            .fixedSize(horizontal: false, vertical: true)
-                                    }
-                                }
-                            }
+                            Text(L10n.t("3 de 5 · Permisos", "3 of 5 · Permissions"))
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(hasPhotosPermission ? .green : .orange)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(
+                                    (hasPhotosPermission ? Color.green : Color.orange).opacity(0.12),
+                                    in: Capsule(),
+                                )
                         }
-                        .padding(24)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color.appSubtleFill, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 12)
-                    }
-                    .tag(card.id)
-                }
 
-                // Card 4: Interactive Plan Selection
+                        Text(L10n.t("Permisos para respaldar tu galería", "Permissions to back up your gallery"))
+                            .font(.title2.weight(.bold))
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        Text(L10n.t(
+                            "Concede acceso a tu fototeca ahora para detectar tus fotos y videos originales. La red local y la cámara (para escanear QR) se solicitarán al vincular.",
+                            "Grant access to your photo library now so we can detect your original photos and videos. Local network and camera (for QR pairing) will be requested when pairing.",
+                        ))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                        Divider()
+
+                        HStack(spacing: 12) {
+                            Image(systemName: hasPhotosPermission ? "checkmark.circle.fill" : "photo.stack.fill")
+                                .font(.title3)
+                                .foregroundStyle(hasPhotosPermission ? .green : .blue)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(L10n.t("Fototeca (Fotos y Videos)", "Photo Library (Photos & Videos)"))
+                                    .font(.subheadline.weight(.semibold))
+                                Text(
+                                    hasPhotosPermission
+                                        ? L10n.t("Permiso concedido", "Permission granted")
+                                        : L10n.t("Necesario para leer tus archivos originales", "Required to read your original media"),
+                                )
+                                .font(.caption)
+                                .foregroundStyle(hasPhotosPermission ? .green : .secondary)
+                            }
+                            Spacer()
+                        }
+
+                        if !hasPhotosPermission {
+                            Button {
+                                Task {
+                                    await engine.requestPhotoAuthorization()
+                                }
+                            } label: {
+                                Text(L10n.t("Conceder acceso a Fotos", "Grant Photos Access"))
+                                    .font(.subheadline.weight(.bold))
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 12)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .clipShape(Capsule())
+                        }
+                    }
+                    .padding(24)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.appSubtleFill, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 12)
+                }
+                .tag(2)
+
+                // Card 4: Fast Pairing
+                infoCardView(
+                    OnboardingCardItem(
+                        id: 3,
+                        symbol: "qrcode.viewfinder",
+                        accent: .blue,
+                        badge: L10n.t("4 de 5 · Rápido", "4 of 5 · Fast setup"),
+                        title: L10n.t("Vincula en segundos", "Pair in seconds"),
+                        subtitle: L10n.t(
+                            "Escanea el código QR o ingresa el código de 6 dígitos desde tu dispositivo receptor para empezar.",
+                            "Scan the QR code or enter the 6-digit code from your receiver device to get started.",
+                        ),
+                        bullets: [
+                            L10n.t("Detección automática en tu red Wi-Fi local.", "Automatic discovery on your local Wi-Fi network."),
+                            L10n.t("Compatible con iPhone, iPad, Android y pantallas divididas.", "Designed for iPhone, iPad, Android, and Split View."),
+                            L10n.t("Conecta fuera de casa con Relay E2EE o tu propia red Tailscale.", "Connect away from home with E2EE Relay or your own Tailscale network."),
+                        ],
+                    ),
+                )
+                .tag(3)
+
+                // Card 5: Interactive Plan Selection & Live Payment Confirmation
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 14) {
                         HStack(spacing: 12) {
@@ -477,7 +524,7 @@ private struct OnboardingCardsView: View {
                                 .frame(width: 52, height: 52)
                                 .background(Color.green.opacity(0.14), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
 
-                            Text(L10n.t("4 de 4 · Elige tu plan", "4 of 4 · Choose your plan"))
+                            Text(L10n.t("5 de 5 · Elige tu plan", "5 of 5 · Choose your plan"))
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(.green)
                                 .padding(.horizontal, 12)
@@ -489,46 +536,113 @@ private struct OnboardingCardsView: View {
                             .font(.title2.weight(.bold))
                             .fixedSize(horizontal: false, vertical: true)
 
-                        Text(L10n.t(
-                            "Puedes empezar gratis en Wi-Fi local o activar Pro para respaldo 24/7 automático desde cualquier lugar.",
-                            "Start free on local Wi-Fi or upgrade to Pro for automatic 24/7 backup from anywhere.",
-                        ))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                        if awaitingProConfirmation {
+                            VStack(alignment: .leading, spacing: 12) {
+                                Text(L10n.t(
+                                    "Completa tu pago en Stripe. Al terminar recibirás tu clave de licencia (GB-XXXX-XXXX-XXXX) en pantalla — pégala aquí para confirmar tu pago y continuar.",
+                                    "Complete your checkout in Stripe. Once finished, you'll receive your license key (GB-XXXX-XXXX-XXXX) — paste it below to verify payment and continue.",
+                                ))
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
 
-                        planOptionRow(
-                            plan: .proYearly,
-                            title: L10n.t("Pro Anual", "Pro Yearly"),
-                            price: L10n.t("$14.99 / año", "$14.99 / yr"),
-                            badge: L10n.t("Ahorra 16%", "Save 16%"),
-                            detail: L10n.t(
-                                "Respaldo 24/7 en segundo plano · Relay E2EE o Tailscale · Sin anuncios",
-                                "24/7 background backup · E2EE Relay or Tailscale · Ad-free",
-                            ),
-                        )
+                                TextField("GB-XXXX-XXXX-XXXX", text: $licenseKeyInput)
+                                    .textInputAutocapitalization(.characters)
+                                    .autocorrectionDisabled()
+                                    .padding(12)
+                                    .background(Color.appBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                            .strokeBorder(Color.appSubtleStroke, lineWidth: 1),
+                                    )
 
-                        planOptionRow(
-                            plan: .proMonthly,
-                            title: L10n.t("Pro Mensual", "Pro Monthly"),
-                            price: L10n.t("$1.49 / mes", "$1.49 / mo"),
-                            badge: nil,
-                            detail: L10n.t(
-                                "Respaldo 24/7 en segundo plano · Relay E2EE o Tailscale · Sin anuncios",
-                                "24/7 background backup · E2EE Relay or Tailscale · Ad-free",
-                            ),
-                        )
+                                if let err = licenseErrorMessage {
+                                    Text(err)
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.red)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
 
-                        planOptionRow(
-                            plan: .free,
-                            title: L10n.t("Plan Gratis", "Free Plan"),
-                            price: "$0",
-                            badge: nil,
-                            detail: L10n.t(
-                                "Wi-Fi local ilimitado con ambos dispositivos abiertos · Con anuncios al abrir",
-                                "Unlimited local Wi-Fi while both devices stay open · App-open ads",
-                            ),
-                        )
+                                Button {
+                                    Task { await verifyProLicenseAndContinue() }
+                                } label: {
+                                    HStack {
+                                        if isVerifyingLicense {
+                                            ProgressView().tint(.white)
+                                        }
+                                        Text(
+                                            isVerifyingLicense
+                                                ? L10n.t("Verificando pago...", "Verifying payment...")
+                                                : L10n.t("Confirmar pago y continuar", "Confirm payment & continue"),
+                                        )
+                                        .font(.subheadline.weight(.bold))
+                                    }
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 12)
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .tint(.green)
+                                .clipShape(Capsule())
+                                .disabled(isVerifyingLicense || licenseKeyInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+                                HStack {
+                                    Button(L10n.t("Reabrir Stripe", "Reopen Stripe")) {
+                                        openURL(selectedPlan == .proMonthly ? Self.stripeMonthlyURL : Self.stripeYearlyURL)
+                                    }
+                                    .font(.caption.weight(.semibold))
+                                    Spacer()
+                                    Button(L10n.t("Cambiar de plan", "Change plan")) {
+                                        withAnimation {
+                                            awaitingProConfirmation = false
+                                            licenseErrorMessage = nil
+                                        }
+                                    }
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                                }
+                            }
+                        } else {
+                            Text(L10n.t(
+                                "Empieza gratis en Wi-Fi local o activa Pro para respaldo 24/7 automático desde cualquier lugar.",
+                                "Start free on local Wi-Fi or upgrade to Pro for automatic 24/7 backup from anywhere.",
+                            ))
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                            planOptionRow(
+                                plan: .proYearly,
+                                title: L10n.t("Pro Anual", "Pro Yearly"),
+                                price: L10n.t("$14.99 / año", "$14.99 / yr"),
+                                badge: L10n.t("Ahorra 16%", "Save 16%"),
+                                detail: L10n.t(
+                                    "Respaldo 24/7 en segundo plano · Relay E2EE o Tailscale · Sin anuncios",
+                                    "24/7 background backup · E2EE Relay or Tailscale · Ad-free",
+                                ),
+                            )
+
+                            planOptionRow(
+                                plan: .proMonthly,
+                                title: L10n.t("Pro Mensual", "Pro Monthly"),
+                                price: L10n.t("$1.49 / mes", "$1.49 / mo"),
+                                badge: nil,
+                                detail: L10n.t(
+                                    "Respaldo 24/7 en segundo plano · Relay E2EE o Tailscale · Sin anuncios",
+                                    "24/7 background backup · E2EE Relay or Tailscale · Ad-free",
+                                ),
+                            )
+
+                            planOptionRow(
+                                plan: .free,
+                                title: L10n.t("Plan Gratis", "Free Plan"),
+                                price: "$0",
+                                badge: nil,
+                                detail: L10n.t(
+                                    "Wi-Fi local ilimitado con ambos dispositivos abiertos · Con anuncios al abrir",
+                                    "Unlimited local Wi-Fi while both devices stay open · App-open ads",
+                                ),
+                            )
+                        }
                     }
                     .padding(22)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -536,13 +650,13 @@ private struct OnboardingCardsView: View {
                     .padding(.horizontal, 20)
                     .padding(.vertical, 12)
                 }
-                .tag(3)
+                .tag(4)
             }
             .tabViewStyle(.page(indexDisplayMode: .always))
             .frame(maxWidth: 560)
 
             VStack(spacing: 10) {
-                if currentPage < 3 {
+                if currentPage < 4 {
                     Button {
                         withAnimation(.easeInOut(duration: 0.25)) {
                             currentPage += 1
@@ -555,17 +669,23 @@ private struct OnboardingCardsView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .clipShape(Capsule())
-                } else {
+                } else if !awaitingProConfirmation {
                     Button {
                         switch selectedPlan {
                         case .free:
                             onFinish(true)
                         case .proMonthly:
                             openURL(Self.stripeMonthlyURL)
-                            onFinish(false)
+                            withAnimation {
+                                awaitingProConfirmation = true
+                                licenseErrorMessage = nil
+                            }
                         case .proYearly:
                             openURL(Self.stripeYearlyURL)
-                            onFinish(false)
+                            withAnimation {
+                                awaitingProConfirmation = true
+                                licenseErrorMessage = nil
+                            }
                         }
                     } label: {
                         Text(primaryCTALabel)
@@ -577,12 +697,17 @@ private struct OnboardingCardsView: View {
                     .tint(selectedPlan == .free ? .blue : .green)
                     .clipShape(Capsule())
 
-                    Button(L10n.t("Ya tengo licencia Pro · Vincular", "I already have a Pro license · Pair")) {
-                        onFinish(true)
+                    Button(L10n.t("Ya tengo clave Pro · Verificar", "I already have a Pro key · Verify")) {
+                        withAnimation {
+                            awaitingProConfirmation = true
+                            licenseErrorMessage = nil
+                        }
                     }
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.secondary)
+                }
 
+                if currentPage == 4 {
                     HStack(spacing: 6) {
                         Link(
                             L10n.t("Términos de Servicio", "Terms of Service"),
@@ -603,6 +728,101 @@ private struct OnboardingCardsView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.appBackground.ignoresSafeArea())
+    }
+
+    private func verifyProLicenseAndContinue() async {
+        let key = licenseKeyInput.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard key.hasPrefix("GB-"), key.count >= 12 else {
+            licenseErrorMessage = L10n.t(
+                "Ingresa una clave válida con formato GB-XXXX-XXXX-XXXX.",
+                "Enter a valid key in format GB-XXXX-XXXX-XXXX.",
+            )
+            return
+        }
+        isVerifyingLicense = true
+        licenseErrorMessage = nil
+        defer { isVerifyingLicense = false }
+
+        var request = URLRequest(url: Self.licenseStatusURL)
+        request.timeoutInterval = 8
+        request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
+                licenseErrorMessage = L10n.t(
+                    "No se pudo confirmar el pago. Verifica que el pago en Stripe haya finalizado y que tu clave sea correcta.",
+                    "Could not verify payment. Make sure Stripe checkout completed and your key is correct.",
+                )
+                return
+            }
+            if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let active = obj["active"] as? Bool, !active {
+                licenseErrorMessage = L10n.t(
+                    "Esta licencia no está activa o venció.",
+                    "This license is inactive or expired.",
+                )
+                return
+            }
+            UserDefaults.standard.set(key, forKey: "galerybridge_verified_pro_license_key")
+            onFinish(true)
+        } catch {
+            licenseErrorMessage = L10n.t(
+                "Error de conexión al verificar el pago. Comprueba tu internet e inténtalo de nuevo.",
+                "Connection error while verifying payment. Check your internet and try again.",
+            )
+        }
+    }
+
+    private func infoCardView(_ card: OnboardingCardItem) -> some View {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 18) {
+                HStack(spacing: 12) {
+                    Image(systemName: card.symbol)
+                        .font(.system(size: 28, weight: .semibold))
+                        .foregroundStyle(card.accent)
+                        .frame(width: 56, height: 56)
+                        .background(card.accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+
+                    Text(card.badge)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(card.accent)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(card.accent.opacity(0.12), in: Capsule())
+                }
+
+                Text(card.title)
+                    .font(.title2.weight(.bold))
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Text(card.subtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Divider()
+
+                VStack(alignment: .leading, spacing: 12) {
+                    ForEach(card.bullets, id: \.self) { bullet in
+                        HStack(alignment: .top, spacing: 10) {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.subheadline)
+                                .foregroundStyle(card.accent)
+                                .padding(.top, 2)
+                            Text(bullet)
+                                .font(.subheadline)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+            }
+            .padding(24)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.appSubtleFill, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .padding(.horizontal, 20)
+            .padding(.vertical, 12)
+        }
     }
 
     private func planOptionRow(
