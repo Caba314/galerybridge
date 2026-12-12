@@ -1384,7 +1384,7 @@ final class SyncEngine: ObservableObject {
 
         statusMessage = "Conectado vía \(endpoint.routeKind.rawValue). Enviando \(queue.count) elementos..."
 
-        let maxConcurrentAssets = 2
+        let maxConcurrentAssets = isConstrainedPerformanceMode ? 1 : 2
         let urlSession = tlsSession.session
         var completedCount = 0
 
@@ -1708,8 +1708,25 @@ final class SyncEngine: ObservableObject {
         return (nil, failureDetails.isEmpty ? nil : failureDetails.joined(separator: "\n"))
     }
 
+    private var isConstrainedPerformanceMode: Bool {
+        let info = ProcessInfo.processInfo
+        let thermal = info.thermalState
+        return thermal == .serious
+            || thermal == .critical
+            || info.isLowPowerModeEnabled
+            || info.physicalMemory < 4_500_000_000
+    }
+
+    private func adaptivePreferredChunkBytes(for routeKind: DiscoveredPixel.RouteKind) -> Int {
+        if isConstrainedPerformanceMode {
+            return routeKind == .lan ? (4 * 1024 * 1024) : (2 * 1024 * 1024)
+        }
+        return routeKind == .lan ? (8 * 1024 * 1024) : (4 * 1024 * 1024)
+    }
+
     private func refreshItemInMemory(_ updated: InventoryItem, force: Bool = false) {
-        if !force, Date().timeIntervalSince(lastUIProgressRefreshAt) < 0.35 {
+        let minInterval: TimeInterval = isConstrainedPerformanceMode ? 0.70 : 0.35
+        if !force, Date().timeIntervalSince(lastUIProgressRefreshAt) < minInterval {
             return
         }
         lastUIProgressRefreshAt = Date()
@@ -1924,7 +1941,7 @@ final class SyncEngine: ObservableObject {
 
             let preferredBgChunkBytes = isBackgroundTransferMode
                 ? (endpoint.routeKind == .lan ? Self.backgroundLanChunkBytes : Self.backgroundRemoteChunkBytes)
-                : nil
+                : adaptivePreferredChunkBytes(for: endpoint.routeKind)
 
             let prepared = try await prepareAssetStagingAndBeginTransfer(
                 working,
@@ -2016,7 +2033,7 @@ final class SyncEngine: ObservableObject {
                     let reader = try LockedChunkReader(fileURL: preparedStagingURL)
                     defer { reader.close() }
 
-                    let maxParallelChunks = endpoint.routeKind == .lan ? 2 : 1
+                    let maxParallelChunks = (endpoint.routeKind == .lan && !isConstrainedPerformanceMode) ? 2 : 1
                     let accessToken = credentials.accessToken
                     let transferIdForCrypto = beginResp.transferId
                     let e2eeKeyForRelay: String? = (endpoint.routeKind == .relay) ? credentials.e2eeKeyHex : nil

@@ -89,6 +89,30 @@ class MainActivity : Activity() {
     private var headerRolePill: TextView? = null
     private var tabButtons: MutableMap<AppTab, TextView> = mutableMapOf()
 
+    private var lastThrottledRenderAtMs: Long = 0L
+    private var pendingRenderScheduled: Boolean = false
+    private val throttledRenderRunnable = Runnable {
+        pendingRenderScheduled = false
+        lastThrottledRenderAtMs = System.currentTimeMillis()
+        if (!isFinishing && !isDestroyed) {
+            renderActiveScreen()
+        }
+    }
+
+    private fun scheduleThrottledRender() {
+        val now = System.currentTimeMillis()
+        val elapsed = now - lastThrottledRenderAtMs
+        if (elapsed >= 450L) {
+            mainHandler.removeCallbacks(throttledRenderRunnable)
+            pendingRenderScheduled = false
+            lastThrottledRenderAtMs = now
+            renderActiveScreen()
+        } else if (!pendingRenderScheduled) {
+            pendingRenderScheduled = true
+            mainHandler.postDelayed(throttledRenderRunnable, 450L - elapsed)
+        }
+    }
+
     private val receiverListener: (PixelVaultStore.Snapshot) -> Unit = { snap ->
         mainHandler.post {
             latestReceiverSnapshot = snap
@@ -97,7 +121,7 @@ class MainActivity : Activity() {
             if (draftRelayUrl == null) draftRelayUrl = snap.relayUrl
             if (draftRelayToken == null) draftRelayToken = snap.relayToken
             if (currentRole == AppRole.RECEIVER) {
-                renderActiveScreen()
+                scheduleThrottledRender()
             }
         }
     }
@@ -105,7 +129,7 @@ class MainActivity : Activity() {
     private val senderListener: () -> Unit = {
         mainHandler.post {
             if (currentRole == AppRole.SENDER) {
-                renderActiveScreen()
+                scheduleThrottledRender()
             }
         }
     }
@@ -284,6 +308,8 @@ class MainActivity : Activity() {
     override fun onStop() {
         super.onStop()
         mainHandler.removeCallbacks(countdownRunnable)
+        mainHandler.removeCallbacks(throttledRenderRunnable)
+        pendingRenderScheduled = false
         receiverStore.removeListener(receiverListener)
         senderStore.removeListener(senderListener)
         stopSenderDiscovery()
@@ -748,15 +774,16 @@ class MainActivity : Activity() {
             }
             view.text = baseLabel
             if (isSelected) {
-                view.setTextColor(OledGlassUi.ACCENT_CYAN)
+                view.setTextColor(OledGlassUi.ON_NAV_INDICATOR)
                 view.background = OledGlassUi.roundedBox(
                     this,
-                    OledGlassUi.SURFACE_TINT_CYAN,
-                    OledGlassUi.BORDER_CYAN,
-                    radiusDp = 14,
+                    OledGlassUi.NAV_INDICATOR,
+                    strokeColor = 0,
+                    radiusDp = 99,
+                    strokeDp = 0,
                 )
             } else {
-                view.setTextColor(OledGlassUi.TEXT_MUTED)
+                view.setTextColor(OledGlassUi.TEXT_SECONDARY)
                 view.background = null
             }
         }
