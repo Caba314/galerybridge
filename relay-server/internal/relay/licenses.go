@@ -21,6 +21,8 @@ type LicenseRecord struct {
 	Note           string    `json:"note,omitempty"`
 	SessionID      string    `json:"sessionId,omitempty"`
 	SubscriptionID string    `json:"subscriptionId,omitempty"`
+	IsTrial        bool      `json:"isTrial,omitempty"`
+	BoundDeviceID  string    `json:"boundDeviceId,omitempty"`
 	CreatedAt      time.Time `json:"createdAt"`
 	ExpiresAt      time.Time `json:"expiresAt"`
 	Active         bool      `json:"active"`
@@ -28,16 +30,25 @@ type LicenseRecord struct {
 
 // LicenseStore manages Pro Relay licenses with atomic JSON file persistence.
 type LicenseStore struct {
-	mu       sync.RWMutex
-	filePath string
-	items    map[string]LicenseRecord
+	mu            sync.RWMutex
+	filePath      string
+	trialFilePath string
+	items         map[string]LicenseRecord
+	trialDevices  map[string]string // deviceId -> first trial license key
 }
 
 // NewLicenseStore loads existing licenses from filePath (if present) or starts empty.
 func NewLicenseStore(filePath string) *LicenseStore {
+	cleanPath := strings.TrimSpace(filePath)
+	trialPath := ""
+	if cleanPath != "" {
+		trialPath = filepath.Join(filepath.Dir(cleanPath), "trial_devices.json")
+	}
 	s := &LicenseStore{
-		filePath: strings.TrimSpace(filePath),
-		items:    make(map[string]LicenseRecord),
+		filePath:      cleanPath,
+		trialFilePath: trialPath,
+		items:         make(map[string]LicenseRecord),
+		trialDevices:  make(map[string]string),
 	}
 	if s.filePath != "" {
 		s.load()
@@ -46,21 +57,33 @@ func NewLicenseStore(filePath string) *LicenseStore {
 }
 
 func (s *LicenseStore) load() {
-	raw, err := os.ReadFile(s.filePath)
-	if err != nil {
-		return
+	if raw, err := os.ReadFile(s.filePath); err == nil {
+		var list []LicenseRecord
+		if err := json.Unmarshal(raw, &list); err == nil {
+			s.mu.Lock()
+			for _, rec := range list {
+				k := normalizeLicenseKey(rec.Key)
+				if k != "" {
+					rec.Key = k
+					s.items[k] = rec
+				}
+			}
+			s.mu.Unlock()
+		}
 	}
-	var list []LicenseRecord
-	if err := json.Unmarshal(raw, &list); err != nil {
-		return
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, rec := range list {
-		k := normalizeLicenseKey(rec.Key)
-		if k != "" {
-			rec.Key = k
-			s.items[k] = rec
+	if s.trialFilePath != "" {
+		if raw, err := os.ReadFile(s.trialFilePath); err == nil {
+			var m map[string]string
+			if err := json.Unmarshal(raw, &m); err == nil && m != nil {
+				s.mu.Lock()
+				for dev, key := range m {
+					d := strings.TrimSpace(dev)
+					if d != "" {
+						s.trialDevices[d] = normalizeLicenseKey(key)
+					}
+				}
+				s.mu.Unlock()
+			}
 		}
 	}
 }
@@ -88,7 +111,18 @@ func (s *LicenseStore) persistLocked() error {
 	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
 		return err
 	}
-	return os.Rename(tmp, s.filePath)
+	if err := os.Rename(tmp, s.filePath); err != nil {
+		return err
+	}
+	if s.trialFilePath != "" {
+		if tRaw, err := json.MarshalIndent(s.trialDevices, "", "  "); err == nil {
+			tTmp := s.trialFilePath + ".tmp"
+			if os.WriteFile(tTmp, tRaw, 0o600) == nil {
+				_ = os.Rename(tTmp, s.trialFilePath)
+			}
+		}
+	}
+	return nil
 }
 
 func normalizeLicenseKey(raw string) string {
@@ -202,8 +236,57 @@ func (s *LicenseStore) List() []LicenseRecord {
 	return out
 }
 
+// ValidateAndBind validates a Pro license key and enforces:
+// 1. One device per license (BoundDeviceID).
+// 2. One free trial per device forever (trialDevices), while still allowing paid licenses.
+func (s *LicenseStore) ValidateAndBind(token string, deviceID string, now time.Time) (LicenseRecord, string) {
+	if s == nil {
+		return LicenseRecord{}, "invalid_or_expired"
+	}
+	k := normalizeLicenseKey(token)
+	if !strings.HasPrefix(k, "GB-") {
+		return LicenseRecord{}, "invalid_or_expired"
+	}
+	dev := strings.TrimSpace(deviceID)
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	rec, ok := s.items[k]
+	if !ok || !rec.Active {
+		return LicenseRecord{}, "invalid_or_expired"
+	}
+	if !rec.ExpiresAt.IsZero() && now.After(rec.ExpiresAt) {
+		return LicenseRecord{}, "invalid_or_expired"
+	}
+
+	// Enforce 1 device per license (unless founder master key or no deviceID provided).
+	if dev != "" && rec.Plan != "founder" {
+		if rec.BoundDeviceID != "" && rec.BoundDeviceID != dev {
+			return LicenseRecord{}, "license_already_in_use"
+		}
+		// Enforce 1 free trial per device forever.
+		if rec.IsTrial {
+			if prevKey, used := s.trialDevices[dev]; used && prevKey != "" && prevKey != rec.Key {
+				return LicenseRecord{}, "trial_already_used"
+			}
+			if s.trialDevices[dev] != rec.Key {
+				s.trialDevices[dev] = rec.Key
+			}
+		}
+		if rec.BoundDeviceID == "" {
+			rec.BoundDeviceID = dev
+			s.items[k] = rec
+			_ = s.persistLocked()
+		} else if rec.IsTrial {
+			_ = s.persistLocked()
+		}
+	}
+	return rec, ""
+}
+
 // CreateOrGetForSession idempotently issues a Pro license for a Stripe Checkout session.
-func (s *LicenseStore) CreateOrGetForSession(sessionID, subscriptionID, plan string, days int, note string) (LicenseRecord, error) {
+func (s *LicenseStore) CreateOrGetForSession(sessionID, subscriptionID, plan string, days int, note string, isTrial bool) (LicenseRecord, error) {
 	sid := strings.TrimSpace(sessionID)
 	subID := strings.TrimSpace(subscriptionID)
 	if sid != "" {
@@ -235,6 +318,7 @@ func (s *LicenseStore) CreateOrGetForSession(sessionID, subscriptionID, plan str
 		Note:           strings.TrimSpace(note),
 		SessionID:      sid,
 		SubscriptionID: subID,
+		IsTrial:        isTrial,
 		CreatedAt:      now,
 		ExpiresAt:      now.Add(time.Duration(days) * 24 * time.Hour),
 		Active:         true,
@@ -255,6 +339,25 @@ func (s *LicenseStore) CreateOrGetForSession(sessionID, subscriptionID, plan str
 		return LicenseRecord{}, err
 	}
 	return rec, nil
+}
+
+// MarkPaidBySubscription clears IsTrial when a Stripe subscription completes its first paid invoice.
+func (s *LicenseStore) MarkPaidBySubscription(subscriptionID string) bool {
+	subID := strings.TrimSpace(subscriptionID)
+	if s == nil || subID == "" {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for k, rec := range s.items {
+		if rec.SubscriptionID == subID && rec.IsTrial {
+			rec.IsTrial = false
+			s.items[k] = rec
+			_ = s.persistLocked()
+			return true
+		}
+	}
+	return false
 }
 
 // FindBySession looks up a license issued for a Stripe Checkout session ID.

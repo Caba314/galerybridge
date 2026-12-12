@@ -125,22 +125,28 @@ func (s *Server) handleStripeWebhook(w http.ResponseWriter, r *http.Request) {
 				days = 365
 			}
 		}
-		rec, err := s.licenses.CreateOrGetForSession(session.ID, session.Subscription, plan, days, email)
+		isTrial := session.PaymentStatus == "no_payment_required" || session.AmountTotal == 0
+		rec, err := s.licenses.CreateOrGetForSession(session.ID, session.Subscription, plan, days, email, isTrial)
 		if err != nil {
 			log.Printf("[stripe] failed creating license for session=%s err=%v", session.ID, err)
 			writeJSONError(w, http.StatusInternalServerError, "license_create_failed")
 			return
 		}
-		log.Printf("[stripe] issued license key=%s plan=%s session=%s email=%s", rec.Key, rec.Plan, session.ID, email)
-		writeJSON(w, http.StatusOK, map[string]any{"received": true, "key": rec.Key, "plan": rec.Plan})
+		log.Printf("[stripe] issued license key=%s plan=%s trial=%v session=%s email=%s", rec.Key, rec.Plan, rec.IsTrial, session.ID, email)
+		writeJSON(w, http.StatusOK, map[string]any{"received": true, "key": rec.Key, "plan": rec.Plan, "isTrial": rec.IsTrial})
 
 	case "invoice.paid":
 		var inv struct {
-			Subscription string `json:"subscription"`
-			AmountPaid   int64  `json:"amount_paid"`
+			Subscription  string `json:"subscription"`
+			AmountPaid    int64  `json:"amount_paid"`
 			BillingReason string `json:"billing_reason"`
 		}
 		if err := json.Unmarshal(evt.Data.Object, &inv); err == nil && inv.Subscription != "" {
+			if inv.AmountPaid > 0 {
+				if s.licenses.MarkPaidBySubscription(inv.Subscription) {
+					log.Printf("[stripe] converted trial to paid subscription=%s", inv.Subscription)
+				}
+			}
 			// Skip initial creation invoice (already covered by checkout.session.completed)
 			if inv.BillingReason == "subscription_cycle" {
 				days := 31

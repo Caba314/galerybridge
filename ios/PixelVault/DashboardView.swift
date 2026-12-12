@@ -1,4 +1,5 @@
 import Photos
+import Security
 import SwiftUI
 
 struct AppUpdateInfo: Sendable, Identifiable {
@@ -730,6 +731,35 @@ private struct OnboardingCardsView: View {
         .background(Color.appBackground.ignoresSafeArea())
     }
 
+    private static func persistentDeviceId() -> String {
+        let account = "galerybridge_device_install_id"
+        let service = "com.galerybridge.device"
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+        ]
+        var result: AnyObject?
+        if SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+           let data = result as? Data,
+           let existing = String(data: data, encoding: .utf8),
+           !existing.isEmpty {
+            return existing
+        }
+        let fresh = "ios-" + UUID().uuidString.lowercased()
+        let addQuery: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecValueData as String: Data(fresh.utf8),
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+        ]
+        SecItemAdd(addQuery as CFDictionary, nil)
+        return fresh
+    }
+
     private func verifyProLicenseAndContinue() async {
         let key = licenseKeyInput.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         guard key.hasPrefix("GB-"), key.count >= 12 else {
@@ -746,18 +776,39 @@ private struct OnboardingCardsView: View {
         var request = URLRequest(url: Self.licenseStatusURL)
         request.timeoutInterval = 8
         request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        request.setValue(Self.persistentDeviceId(), forHTTPHeaderField: "X-Device-ID")
 
         do {
             let (data, response) = try await URLSession.shared.data(for: request)
-            guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
+            guard let http = response as? HTTPURLResponse else {
+                licenseErrorMessage = L10n.t("Respuesta inválida del servidor.", "Invalid server response.")
+                return
+            }
+            let jsonObj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+            let errCode = jsonObj?["error"] as? String ?? ""
+
+            if http.statusCode == 403 && errCode == "trial_already_used" {
+                licenseErrorMessage = L10n.t(
+                    "Este dispositivo ya usó su prueba gratuita de 30 días. Para continuar con Pro, activa una suscripción de pago.",
+                    "This device has already used its 30-day free trial. To continue with Pro, please activate a paid subscription.",
+                )
+                return
+            }
+            if http.statusCode == 403 && errCode == "license_already_in_use" {
+                licenseErrorMessage = L10n.t(
+                    "Esta licencia ya está vinculada a otro dispositivo.",
+                    "This license key is already bound to another device.",
+                )
+                return
+            }
+            guard http.statusCode == 200 else {
                 licenseErrorMessage = L10n.t(
                     "No se pudo confirmar el pago. Verifica que el pago en Stripe haya finalizado y que tu clave sea correcta.",
                     "Could not verify payment. Make sure Stripe checkout completed and your key is correct.",
                 )
                 return
             }
-            if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let active = obj["active"] as? Bool, !active {
+            if let active = jsonObj?["active"] as? Bool, !active {
                 licenseErrorMessage = L10n.t(
                     "Esta licencia no está activa o venció.",
                     "This license is inactive or expired.",

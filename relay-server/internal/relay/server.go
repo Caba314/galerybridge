@@ -136,15 +136,23 @@ func (s *Server) handleLicenseStatus(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	if rec, ok := s.licenses.Validate(token, time.Now().UTC()); ok {
+	deviceID := strings.TrimSpace(r.Header.Get("X-Device-ID"))
+	rec, errCode := s.licenses.ValidateAndBind(token, deviceID, time.Now().UTC())
+	if errCode == "" {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"valid":     true,
+			"active":    true,
 			"plan":      rec.Plan,
+			"isTrial":   rec.IsTrial,
 			"expiresAt": rec.ExpiresAt.Format(time.RFC3339),
 		})
 		return
 	}
-	writeJSON(w, http.StatusUnauthorized, map[string]any{"valid": false, "error": "invalid_or_expired"})
+	if errCode == "trial_already_used" || errCode == "license_already_in_use" {
+		writeJSON(w, http.StatusForbidden, map[string]any{"valid": false, "active": false, "error": errCode})
+		return
+	}
+	writeJSON(w, http.StatusUnauthorized, map[string]any{"valid": false, "active": false, "error": "invalid_or_expired"})
 }
 
 func (s *Server) handleAdminLicenses(w http.ResponseWriter, r *http.Request) {
@@ -209,7 +217,12 @@ func (s *Server) handleTunnelRegister(w http.ResponseWriter, r *http.Request) {
 	}
 	authorized := VerifyTunnelAuth(s.cfg.AuthSecret, pixelID, r)
 	if !authorized {
-		_, authorized = s.licenses.Validate(extractRequestToken(r), time.Now().UTC())
+		_, errCode := s.licenses.ValidateAndBind(extractRequestToken(r), pixelID, time.Now().UTC())
+		if errCode == "trial_already_used" || errCode == "license_already_in_use" {
+			writeJSONError(w, http.StatusForbidden, errCode)
+			return
+		}
+		authorized = (errCode == "")
 	}
 	if !authorized {
 		writeJSONError(w, http.StatusUnauthorized, "unauthorized")

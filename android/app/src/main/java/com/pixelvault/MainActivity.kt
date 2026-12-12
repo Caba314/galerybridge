@@ -695,6 +695,15 @@ class MainActivity : Activity() {
         }
     }
 
+    @SuppressLint("HardwareIds")
+    private fun persistentDeviceFingerprint(): String {
+        val raw = runCatching {
+            Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)
+        }.getOrNull().orEmpty().ifBlank { receiverStore.getSnapshot().pixelId }
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(raw.toByteArray(Charsets.UTF_8))
+        return "and-" + digest.take(12).joinToString("") { "%02x".format(it) }
+    }
+
     private fun verifyOnboardingProLicense(rawKey: String) {
         val key = rawKey.trim().uppercase(Locale.US)
         if (!key.startsWith("GB-") || key.length < 12) {
@@ -710,6 +719,7 @@ class MainActivity : Activity() {
         buildCurrentModeUI()
 
         val relayBase = PixelVaultStore.DEFAULT_RELAY_URL
+        val deviceId = persistentDeviceFingerprint()
         ioExecutor.execute {
             val (ok, errorText) = try {
                 val url = java.net.URL("$relayBase/v1/license/status")
@@ -718,6 +728,7 @@ class MainActivity : Activity() {
                     connectTimeout = 8000
                     readTimeout = 8000
                     setRequestProperty("Authorization", "Bearer $key")
+                    setRequestProperty("X-Device-ID", deviceId)
                 }
                 val code = conn.responseCode
                 val body = try {
@@ -725,7 +736,18 @@ class MainActivity : Activity() {
                         ?.bufferedReader()?.use { it.readText() }.orEmpty()
                 } catch (_: Exception) { "" }
                 conn.disconnect()
-                if (code == 200) {
+                val errCode = runCatching { org.json.JSONObject(body).optString("error", "") }.getOrDefault("")
+                if (code == 403 && errCode == "trial_already_used") {
+                    false to L10n.t(
+                        "Este dispositivo ya usó su prueba gratuita de 30 días. Para continuar con Pro, activa una suscripción de pago.",
+                        "This device has already used its 30-day free trial. To continue with Pro, please activate a paid subscription.",
+                    )
+                } else if (code == 403 && errCode == "license_already_in_use") {
+                    false to L10n.t(
+                        "Esta licencia ya está vinculada a otro dispositivo.",
+                        "This license key is already bound to another device.",
+                    )
+                } else if (code == 200) {
                     val active = runCatching { org.json.JSONObject(body).optBoolean("active", true) }.getOrDefault(true)
                     if (active) {
                         true to null
@@ -1935,11 +1957,13 @@ class MainActivity : Activity() {
                     return@prominentButton
                 }
                 val relayBase = PixelVaultStore.DEFAULT_RELAY_URL.trimEnd('/')
+                val deviceId = persistentDeviceFingerprint()
                 ioExecutor.execute {
                     val ok = runCatching {
                         val req = okhttp3.Request.Builder()
                             .url("$relayBase/v1/license/status")
                             .header("X-Relay-Token", rawKey)
+                            .header("X-Device-ID", deviceId)
                             .get()
                             .build()
                         okhttp3.OkHttpClient().newCall(req).execute().use { it.isSuccessful }
