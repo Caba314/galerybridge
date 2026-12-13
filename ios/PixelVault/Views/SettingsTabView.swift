@@ -194,6 +194,7 @@ private struct ConnectionSettingsView: View {
     @State private var savedFeedback: Bool = false
     @State private var savedRelayFeedback: Bool = false
     @State private var showAdvancedOptions: Bool = false
+    @State private var showRemoveRelayConfirm: Bool = false
 
     private var cleanRemoteHost: String {
         remoteHostInput.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -413,15 +414,30 @@ private struct ConnectionSettingsView: View {
 
                     if let relay = engine.credentials?.relayBaseUrl, !relay.isEmpty {
                         Button(role: .destructive) {
-                            relayUrlInput = ""
-                            engine.updateRelayUrl("")
-                            savedRelayFeedback = true
-                            Task {
-                                try? await Task.sleep(nanoseconds: 2_000_000_000)
-                                savedRelayFeedback = false
-                            }
+                            showRemoveRelayConfirm = true
                         } label: {
                             Text(L10n.t("Quitar Relay (usar solo Tailscale / Wi-Fi)", "Remove Relay (use Tailscale / Wi-Fi only)"))
+                        }
+                        .confirmationDialog(
+                            L10n.t("¿Quitar el Relay E2EE?", "Remove E2EE Relay?"),
+                            isPresented: $showRemoveRelayConfirm,
+                            titleVisibility: .visible,
+                        ) {
+                            Button(L10n.t("Quitar Relay", "Remove Relay"), role: .destructive) {
+                                relayUrlInput = ""
+                                engine.updateRelayUrl("")
+                                savedRelayFeedback = true
+                                Task {
+                                    try? await Task.sleep(nanoseconds: 2_000_000_000)
+                                    savedRelayFeedback = false
+                                }
+                            }
+                            Button(L10n.t("Cancelar", "Cancel"), role: .cancel) {}
+                        } message: {
+                            Text(L10n.t(
+                                "El respaldo remoto solo funcionará si tienes Tailscale configurado o estás en tu Wi-Fi local.",
+                                "Remote backup will only work if Tailscale is configured or when you're on your local Wi-Fi.",
+                            ))
                         }
                     }
 
@@ -681,7 +697,8 @@ private struct LinkedDevicesView: View {
                     }
                 }
 
-                Section(L10n.t("Este iPhone en el receptor", "This iPhone on the receiver")) {
+                let deviceNounEs = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
+                Section(L10n.t("Este \(deviceNounEs) en el receptor", "This \(deviceNounEs) on the receiver")) {
                     if let deviceName = creds.deviceName, !deviceName.isEmpty {
                         LabeledContent(L10n.t("Nombre asignado", "Assigned name"), value: deviceName)
                     }
@@ -718,7 +735,7 @@ private struct LinkedDevicesView: View {
                             .foregroundStyle(.secondary)
                     }
 
-                    Button(L10n.t("Desvincular este iPhone", "Unpair this iPhone"), role: .destructive) {
+                    Button(L10n.t("Desvincular este \(deviceNounEs)", "Unpair this \(deviceNounEs)"), role: .destructive) {
                         onRequestUnpair()
                     }
                 } footer: {

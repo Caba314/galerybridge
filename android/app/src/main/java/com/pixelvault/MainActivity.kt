@@ -1659,11 +1659,36 @@ class MainActivity : Activity() {
         }
 
         if (running) {
-            heroCard.addView(OledGlassUi.prominentButton(this, L10n.t("Vincular nuevo teléfono (QR)", "Pair new phone (QR)"), OledGlassUi.ACCENT_CYAN) {
-                receiverStore.generatePairingCode()
-                latestReceiverSnapshot = receiverStore.getSnapshot()
-                schedulePairingCountdown()
-                renderActiveScreen()
+            val isPro = AdGateController.isProActive(this, receiverStore)
+            val freeLimitReached = !isPro && snap.pairedDevices.size >= 2
+            heroCard.addView(OledGlassUi.prominentButton(
+                this,
+                if (freeLimitReached) {
+                    L10n.t("Límite Gratis (2/2 emisores)", "Free limit (2/2 senders)")
+                } else {
+                    L10n.t("Vincular nuevo teléfono (QR)", "Pair new phone (QR)")
+                },
+                if (freeLimitReached) OledGlassUi.ACCENT_ORANGE else OledGlassUi.ACCENT_CYAN,
+            ) {
+                if (freeLimitReached) {
+                    AlertDialog.Builder(this, dialogTheme())
+                        .setTitle(L10n.t("Límite del Plan Gratis (2/2)", "Free Plan limit (2/2)"))
+                        .setMessage(L10n.t(
+                            "Ya tienes 2 dispositivos emisores vinculados en el Plan Gratis. Desvincula un emisor anterior en Ajustes o activa Pro para vincular emisores ilimitados.",
+                            "You already have 2 paired sender devices on the Free Plan. Unlink an older sender in Settings or upgrade to Pro for unlimited senders.",
+                        ))
+                        .setPositiveButton(L10n.t("Ir a Ajustes", "Open Settings")) { _, _ ->
+                            selectedTab = AppTab.SETTINGS
+                            renderActiveScreen()
+                        }
+                        .setNegativeButton(L10n.t("Cerrar", "Close"), null)
+                        .show()
+                } else {
+                    receiverStore.generatePairingCode()
+                    latestReceiverSnapshot = receiverStore.getSnapshot()
+                    schedulePairingCountdown()
+                    renderActiveScreen()
+                }
             })
             heroCard.addView(OledGlassUi.glassButton(this, L10n.t("Abrir galería", "Open gallery"), OledGlassUi.TEXT_PRIMARY) {
                 openGooglePhotosApp()
@@ -1787,6 +1812,15 @@ class MainActivity : Activity() {
             OledGlassUi.TEXT_SECONDARY,
             12f,
         ))
+        if (!isTailscaleRoute && pct >= 90) {
+            card.addView(OledGlassUi.prominentButton(
+                this,
+                L10n.t("Expandir cuota con Tailscale", "Expand quota via Tailscale"),
+                OledGlassUi.ACCENT_CYAN,
+            ) {
+                showProConnectionSetupDialog()
+            })
+        }
         container.addView(card)
     }
 
@@ -2186,9 +2220,19 @@ class MainActivity : Activity() {
             }
             if (snap.pairedDevices.size > 1) {
                 devicesCard.addView(OledGlassUi.glassButton(this, L10n.t("Revocar todos los dispositivos", "Revoke all devices"), OledGlassUi.ACCENT_RED, OledGlassUi.BORDER_RED) {
-                    receiverStore.revokeAllDevices()
-                    clearInputFocus()
-                    renderActiveScreen()
+                    AlertDialog.Builder(this, dialogTheme())
+                        .setTitle(L10n.t("¿Revocar todos los dispositivos?", "Revoke all devices?"))
+                        .setMessage(L10n.t(
+                            "Se desconectarán los ${snap.pairedDevices.size} emisores vinculados y tendrás que escanear el QR nuevamente para volver a conectarlos.",
+                            "All ${snap.pairedDevices.size} paired senders will be disconnected and you will need to scan the QR code again to reconnect them.",
+                        ))
+                        .setPositiveButton(L10n.t("Revocar todos", "Revoke all")) { _, _ ->
+                            receiverStore.revokeAllDevices()
+                            clearInputFocus()
+                            renderActiveScreen()
+                        }
+                        .setNegativeButton(L10n.t("Cancelar", "Cancel"), null)
+                        .show()
                 })
             }
         }
@@ -2585,16 +2629,24 @@ class MainActivity : Activity() {
 
         if (status.completedCount > 0) {
             container.addView(OledGlassUi.glassButton(this, L10n.t("Reiniciar historial local de envíos", "Reset local upload history"), OledGlassUi.ACCENT_ORANGE, OledGlassUi.BORDER_ORANGE) {
-                senderStore.resetCompletedHistory()
-                renderActiveScreen()
+                AlertDialog.Builder(this, dialogTheme())
+                    .setTitle(L10n.t("¿Reiniciar historial local?", "Reset local history?"))
+                    .setMessage(L10n.t(
+                        "GaleryBridge volverá a verificar qué fotos faltan por respaldar en el receptor (no borra tus fotos).",
+                        "GaleryBridge will re-check which photos need backing up on the receiver (your photos will not be deleted).",
+                    ))
+                    .setPositiveButton(L10n.t("Reiniciar", "Reset")) { _, _ ->
+                        senderStore.resetCompletedHistory()
+                        renderActiveScreen()
+                    }
+                    .setNegativeButton(L10n.t("Cancelar", "Cancel"), null)
+                    .show()
             })
         }
     }
 
     private fun populateSenderSettings(container: LinearLayout) {
-        addRoleSelectorSettingsCard(container, AppRole.SENDER)
-
-        container.addView(OledGlassUi.sectionHeader(this, L10n.t("Respaldo automático", "Auto backup")))
+        container.addView(OledGlassUi.sectionHeader(this, L10n.t("Respaldo y calidad", "Backup & Quality")))
         val prefsCard = OledGlassUi.glassCard(this)
         prefsCard.addView(OledGlassUi.toggleRow(
             this,
@@ -2828,6 +2880,8 @@ class MainActivity : Activity() {
                 container.addView(errCard)
             }
         }
+
+        addRoleSelectorSettingsCard(container, AppRole.SENDER)
 
         container.addView(OledGlassUi.sectionHeader(this, L10n.t("Energía", "Power")))
         addBatteryCardIfNeeded(container, alwaysShow = true)

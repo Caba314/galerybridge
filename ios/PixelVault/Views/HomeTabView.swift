@@ -835,6 +835,22 @@ struct HomeTabView: View {
             .font(.caption)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
+
+            if !isTailscale && pct >= 90 {
+                Button {
+                    onSwitchTab(.settings)
+                } label: {
+                    Label(
+                        L10n.t("Expandir cuota con Tailscale", "Expand quota via Tailscale"),
+                        systemImage: "network.badge.shield.half.filled",
+                    )
+                    .font(.caption.weight(.semibold))
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.cyan)
+                .controlSize(.small)
+            }
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)

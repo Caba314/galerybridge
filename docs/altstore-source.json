@@ -26,6 +26,15 @@
       ],
       "versions": [
         {
+          "version": "1.3.2",
+          "buildVersion": "23",
+          "date": "2026-12-12",
+          "localizedDescription": "Poka-Yoke error-proofing and 5S layout organization across iPhone, iPad, and Android: confirmation dialogs on destructive actions, proactive 2/2 Free-limit and 45 GB quota guidance, and device-aware iPad/iPhone labels.",
+          "downloadURL": "https://github.com/Caba314/galerybridge/releases/download/v1.3.2/GaleryBridge-v1.3.2.ipa",
+          "size": 6576629,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.3.1",
           "buildVersion": "22",
           "date": "2026-12-12",
