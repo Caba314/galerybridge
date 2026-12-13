@@ -237,26 +237,10 @@ func (s *LicenseStore) List() []LicenseRecord {
 	return out
 }
 
-func normalizeDeviceCategory(raw string) string {
-	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "iphone":
-		return "iphone"
-	case "ipad", "tablet", "android_tablet":
-		return "tablet"
-	case "android_phone", "android":
-		return "android_phone"
-	case "receiver":
-		return "receiver"
-	default:
-		return "other"
-	}
-}
-
 // ValidateAndBind validates a Pro license key and enforces:
-// 1. Up to 5 distinct devices per license total.
-// 2. Max 2 devices per category (never 3 iPhones, never 3 iPads/tablets, never 3 Android phones).
-// 3. One free trial per device forever (trialDevices), while still allowing paid licenses.
-func (s *LicenseStore) ValidateAndBind(token string, deviceID string, deviceType string, now time.Time) (LicenseRecord, string) {
+// 1. Strictly 1 receiver device per license (BoundDeviceID). All senders paired to that receiver inherit Pro automatically.
+// 2. Strictly 1 free trial per receiver device forever (trialDevices), while always allowing paid licenses.
+func (s *LicenseStore) ValidateAndBind(token string, deviceID string, _ string, now time.Time) (LicenseRecord, string) {
 	if s == nil {
 		return LicenseRecord{}, "invalid_or_expired"
 	}
@@ -265,7 +249,6 @@ func (s *LicenseStore) ValidateAndBind(token string, deviceID string, deviceType
 		return LicenseRecord{}, "invalid_or_expired"
 	}
 	dev := strings.TrimSpace(deviceID)
-	cat := normalizeDeviceCategory(deviceType)
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -279,41 +262,19 @@ func (s *LicenseStore) ValidateAndBind(token string, deviceID string, deviceType
 	}
 
 	if dev != "" && rec.Plan != "founder" {
-		// Enforce 1 free trial per device forever.
+		// Enforce strictly 1 receiver device per license.
+		if rec.BoundDeviceID != "" && rec.BoundDeviceID != dev {
+			return LicenseRecord{}, "license_already_in_use"
+		}
+		// Enforce 1 free trial per receiver forever.
 		if rec.IsTrial {
 			if prevKey, used := s.trialDevices[dev]; used && prevKey != "" && prevKey != rec.Key {
 				return LicenseRecord{}, "trial_already_used"
 			}
 			s.trialDevices[dev] = rec.Key
 		}
-
-		if rec.BoundDevices == nil {
-			rec.BoundDevices = make(map[string]string)
-		}
-		if rec.BoundDeviceID != "" {
-			if _, exists := rec.BoundDevices[rec.BoundDeviceID]; !exists {
-				rec.BoundDevices[rec.BoundDeviceID] = "receiver"
-			}
-		}
-
-		// Already bound -> allow immediately.
-		if _, alreadyBound := rec.BoundDevices[dev]; !alreadyBound {
-			if len(rec.BoundDevices) >= 5 {
-				return LicenseRecord{}, "device_limit_reached"
-			}
-			sameCatCount := 0
-			for _, existingCat := range rec.BoundDevices {
-				if existingCat == cat {
-					sameCatCount++
-				}
-			}
-			if sameCatCount >= 2 {
-				return LicenseRecord{}, "device_category_limit_reached"
-			}
-			rec.BoundDevices[dev] = cat
-			if rec.BoundDeviceID == "" {
-				rec.BoundDeviceID = dev
-			}
+		if rec.BoundDeviceID == "" {
+			rec.BoundDeviceID = dev
 		}
 		s.items[k] = rec
 		_ = s.persistLocked()

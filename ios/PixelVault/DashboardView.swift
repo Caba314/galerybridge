@@ -545,51 +545,24 @@ private struct OnboardingCardsView: View {
                         if awaitingProConfirmation {
                             VStack(alignment: .leading, spacing: 12) {
                                 Text(L10n.t(
-                                    "Completa tu pago en Stripe. Al terminar recibirás tu clave de licencia (GB-XXXX-XXXX-XXXX) en pantalla — pégala aquí para confirmar tu pago y continuar.",
-                                    "Complete your checkout in Stripe. Once finished, you'll receive your license key (GB-XXXX-XXXX-XXXX) — paste it below to verify payment and continue.",
+                                    "1. Completa tu pago en Stripe para obtener tu clave Pro (GB-XXXX-XXXX-XXXX).\n2. Activa esa clave una sola vez en tu dispositivo Receptor (Configuración → GaleryBridge Pro).\n3. Toca «Vincular receptor» abajo: tu iPhone/iPad detectará Pro automáticamente sin pedirte ninguna clave aquí.",
+                                    "1. Complete checkout in Stripe to get your Pro key (GB-XXXX-XXXX-XXXX).\n2. Activate that key once on your Receiver device (Settings → GaleryBridge Pro).\n3. Tap \"Pair receiver\" below: your iPhone/iPad will automatically detect Pro with no extra key needed here.",
                                 ))
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
 
-                                TextField("GB-XXXX-XXXX-XXXX", text: $licenseKeyInput)
-                                    .textInputAutocapitalization(.characters)
-                                    .autocorrectionDisabled()
-                                    .padding(12)
-                                    .background(Color.appBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                            .strokeBorder(Color.appSubtleStroke, lineWidth: 1),
-                                    )
-
-                                if let err = licenseErrorMessage {
-                                    Text(err)
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(.red)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-
                                 Button {
-                                    Task { await verifyProLicenseAndContinue() }
+                                    onFinish(true)
                                 } label: {
-                                    HStack {
-                                        if isVerifyingLicense {
-                                            ProgressView().tint(.white)
-                                        }
-                                        Text(
-                                            isVerifyingLicense
-                                                ? L10n.t("Verificando pago...", "Verifying payment...")
-                                                : L10n.t("Confirmar pago y continuar", "Confirm payment & continue"),
-                                        )
+                                    Text(L10n.t("Ya activé Pro en mi receptor · Vincular ahora", "Pro is active on my receiver · Pair now"))
                                         .font(.subheadline.weight(.bold))
-                                    }
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 12)
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 12)
                                 }
                                 .buttonStyle(.borderedProminent)
                                 .tint(.green)
                                 .clipShape(Capsule())
-                                .disabled(isVerifyingLicense || licenseKeyInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
                                 HStack {
                                     Button(L10n.t("Reabrir Stripe", "Reopen Stripe")) {
@@ -609,8 +582,8 @@ private struct OnboardingCardsView: View {
                             }
                         } else {
                             Text(L10n.t(
-                                "Empieza gratis en Wi-Fi local o activa Pro para respaldo 24/7 automático desde cualquier lugar.",
-                                "Start free on local Wi-Fi or upgrade to Pro for automatic 24/7 backup from anywhere.",
+                                "La licencia Pro se activa una sola vez en tu dispositivo Receptor y desbloquea automáticamente todos tus iPhones, iPads y Androids vinculados a ese receptor.",
+                                "A Pro license is activated once on your Receiver device and automatically unlocks all iPhones, iPads, and Androids paired to it.",
                             ))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
@@ -703,11 +676,8 @@ private struct OnboardingCardsView: View {
                     .tint(selectedPlan == .free ? .blue : .green)
                     .clipShape(Capsule())
 
-                    Button(L10n.t("Ya tengo clave Pro · Verificar", "I already have a Pro key · Verify")) {
-                        withAnimation {
-                            awaitingProConfirmation = true
-                            licenseErrorMessage = nil
-                        }
+                    Button(L10n.t("Ya tengo Pro en mi receptor · Vincular", "Pro is already on my receiver · Pair")) {
+                        onFinish(true)
                     }
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.secondary)
