@@ -595,8 +595,8 @@ private struct OnboardingCardsView: View {
                                 price: L10n.t("$14.99 / año", "$14.99 / yr"),
                                 badge: L10n.t("Ahorra 16%", "Save 16%"),
                                 detail: L10n.t(
-                                    "Respaldo 24/7 en segundo plano · Relay E2EE o Tailscale · Sin anuncios",
-                                    "24/7 background backup · E2EE Relay or Tailscale · Ad-free",
+                                    "1 receptor + emisores ilimitados · 24/7 en segundo plano · Relay E2EE o Tailscale · Sin anuncios",
+                                    "1 receiver + unlimited senders · 24/7 background · E2EE Relay or Tailscale · Ad-free",
                                 ),
                             )
 
@@ -606,8 +606,8 @@ private struct OnboardingCardsView: View {
                                 price: L10n.t("$1.49 / mes", "$1.49 / mo"),
                                 badge: nil,
                                 detail: L10n.t(
-                                    "Respaldo 24/7 en segundo plano · Relay E2EE o Tailscale · Sin anuncios",
-                                    "24/7 background backup · E2EE Relay or Tailscale · Ad-free",
+                                    "1 receptor + emisores ilimitados · 24/7 en segundo plano · Relay E2EE o Tailscale · Sin anuncios",
+                                    "1 receiver + unlimited senders · 24/7 background · E2EE Relay or Tailscale · Ad-free",
                                 ),
                             )
 
@@ -617,8 +617,8 @@ private struct OnboardingCardsView: View {
                                 price: "$0",
                                 badge: nil,
                                 detail: L10n.t(
-                                    "Wi-Fi local ilimitado con ambos dispositivos abiertos · Con anuncios al abrir",
-                                    "Unlimited local Wi-Fi while both devices stay open · App-open ads",
+                                    "1 receptor + máx. 2 emisores · Wi-Fi local con ambos dispositivos abiertos · Con anuncios al abrir",
+                                    "1 receiver + max 2 senders · Local Wi-Fi while both devices stay open · App-open ads",
                                 ),
                             )
                         }

@@ -400,6 +400,23 @@ class HttpProtocolServer(
         }
         val code = json.optString("pairingCode", "")
         val deviceName = json.optString("deviceName", "iPhone")
+        val isPro = AdGateController.isProActive(context, store)
+        if (!isPro && store.getSnapshot().pairedDevices.size >= 2) {
+            writeJson(
+                output,
+                403,
+                JSONObject()
+                    .put("error", "free_sender_limit_reached")
+                    .put(
+                        "message",
+                        L10n.t(
+                            "El Plan Gratis permite máximo 2 emisores por receptor. Desvincula uno en el receptor o activa GaleryBridge Pro para emisores ilimitados.",
+                            "The Free Plan allows up to 2 senders per receiver. Unlink one on the receiver or upgrade to GaleryBridge Pro for unlimited senders.",
+                        ),
+                    ),
+            )
+            return false
+        }
         val result = store.pairDevice(code, deviceName)
         if (result == null) {
             writeJson(output, 401, JSONObject().put("error", "Invalid or expired pairing code"))
