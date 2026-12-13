@@ -190,6 +190,7 @@ class HttpProtocolServer(
                     isChunked = isChunked,
                     output = output,
                     allowKeepAlive = parsed.wantsKeepAlive(),
+                    isTailscale = MonthlyTransferQuota.isTailscaleAddress(socket.inetAddress),
                 )
                 if (!keepAlive) break
             }
@@ -266,6 +267,7 @@ class HttpProtocolServer(
                 isChunked = isChunked,
                 output = output,
                 allowKeepAlive = false,
+                isTailscale = false,
             )
         } catch (e: PayloadTooLargeException) {
             runCatching {
@@ -290,6 +292,7 @@ class HttpProtocolServer(
         isChunked: Boolean,
         output: OutputStream,
         allowKeepAlive: Boolean,
+        isTailscale: Boolean = false,
     ): Boolean {
         if (req.method == "GET" && req.path == "/v1/health") {
             val drained = drainExact(bodyStream, MAX_JSON_BODY_BYTES)
@@ -332,7 +335,7 @@ class HttpProtocolServer(
             }
 
             if (req.method == "POST" && req.path == "/v1/transfers") {
-                return handleBeginTransfer(deviceId, bodyStream, output, allowKeepAlive)
+                return handleBeginTransfer(deviceId, bodyStream, output, allowKeepAlive, isTailscale)
             }
 
             CHUNK_PATH_REGEX.matchEntire(req.path)?.let { match ->
@@ -357,6 +360,7 @@ class HttpProtocolServer(
                             output = output,
                             allowKeepAlive = allowKeepAlive,
                             autoComplete = autoComplete,
+                            isTailscale = isTailscale,
                         )
                     }
                 }
@@ -499,6 +503,7 @@ class HttpProtocolServer(
         bodyStream: InputStream,
         output: OutputStream,
         allowKeepAlive: Boolean,
+        isTailscale: Boolean = false,
     ): Boolean {
         val json = readJsonBody(bodyStream)
         if (json == null) {
@@ -519,6 +524,25 @@ class HttpProtocolServer(
 
         if (assetId.isBlank() || filename.isBlank() || byteCount < 0L || sha256.isBlank()) {
             writeJson(output, 400, JSONObject().put("error", "Missing required transfer fields"))
+            return false
+        }
+
+        if (!isTailscale && MonthlyTransferQuota.wouldExceed(context, byteCount)) {
+            writeJson(
+                output,
+                429,
+                JSONObject()
+                    .put("error", "monthly_quota_exceeded")
+                    .put("usedBytes", MonthlyTransferQuota.usedBytes(context))
+                    .put("limitBytes", MonthlyTransferQuota.MONTHLY_LIMIT_BYTES)
+                    .put(
+                        "message",
+                        L10n.t(
+                            "Límite mensual de 45 GB alcanzado. Conecta por Tailscale para expandir el límite mensual.",
+                            "Monthly 45 GB limit reached. Connect via Tailscale to expand your monthly limit.",
+                        ),
+                    ),
+            )
             return false
         }
 
@@ -566,7 +590,28 @@ class HttpProtocolServer(
         output: OutputStream,
         allowKeepAlive: Boolean,
         autoComplete: Boolean = false,
+        isTailscale: Boolean = false,
     ): Boolean {
+        if (!isTailscale && MonthlyTransferQuota.isExceeded(context)) {
+            drainQuietly(bodyStream, PixelVaultStore.MAX_CHUNK_BYTES.toLong() + 64L)
+            writeJson(
+                output,
+                429,
+                JSONObject()
+                    .put("error", "monthly_quota_exceeded")
+                    .put("usedBytes", MonthlyTransferQuota.usedBytes(context))
+                    .put("limitBytes", MonthlyTransferQuota.MONTHLY_LIMIT_BYTES)
+                    .put(
+                        "message",
+                        L10n.t(
+                            "Límite mensual de 45 GB alcanzado. Conecta por Tailscale para expandir el límite mensual.",
+                            "Monthly 45 GB limit reached. Connect via Tailscale to expand your monthly limit.",
+                        ),
+                    ),
+            )
+            return false
+        }
+
         val existing = store.getTransfer(transferId)
         if (existing != null && existing.deviceId.isNotEmpty() && existing.deviceId != deviceId) {
             drainQuietly(bodyStream, PixelVaultStore.MAX_CHUNK_BYTES.toLong() + 64L)
@@ -603,6 +648,10 @@ class HttpProtocolServer(
 
         return when (val result = store.saveChunk(transferId, index, effectiveStream, effectiveLength)) {
             is PixelVaultStore.ChunkSaveResult.Accepted -> {
+                if (!isTailscale) {
+                    val charged = effectiveLength ?: existing?.chunkBytes?.toLong() ?: 0L
+                    MonthlyTransferQuota.addBytes(context, charged)
+                }
                 if (autoComplete) {
                     handleCompleteTransfer(
                         deviceId = deviceId,

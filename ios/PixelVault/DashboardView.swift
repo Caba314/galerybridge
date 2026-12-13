@@ -595,8 +595,8 @@ private struct OnboardingCardsView: View {
                                 price: L10n.t("$14.99 / año", "$14.99 / yr"),
                                 badge: L10n.t("Ahorra 16%", "Save 16%"),
                                 detail: L10n.t(
-                                    "1 receptor + emisores ilimitados · 24/7 en segundo plano · Relay E2EE o Tailscale · Sin anuncios",
-                                    "1 receiver + unlimited senders · 24/7 background · E2EE Relay or Tailscale · Ad-free",
+                                    "1 receptor + emisores ilimitados · 24/7 en segundo plano · Máx. 45 GB/mes (expansible con Tailscale) · Sin anuncios",
+                                    "1 receiver + unlimited senders · 24/7 background · Max 45 GB/mo (expandable via Tailscale) · Ad-free",
                                 ),
                             )
 
@@ -606,8 +606,8 @@ private struct OnboardingCardsView: View {
                                 price: L10n.t("$1.49 / mes", "$1.49 / mo"),
                                 badge: nil,
                                 detail: L10n.t(
-                                    "1 receptor + emisores ilimitados · 24/7 en segundo plano · Relay E2EE o Tailscale · Sin anuncios",
-                                    "1 receiver + unlimited senders · 24/7 background · E2EE Relay or Tailscale · Ad-free",
+                                    "1 receptor + emisores ilimitados · 24/7 en segundo plano · Máx. 45 GB/mes (expansible con Tailscale) · Sin anuncios",
+                                    "1 receiver + unlimited senders · 24/7 background · Max 45 GB/mo (expandable via Tailscale) · Ad-free",
                                 ),
                             )
 
@@ -617,10 +617,27 @@ private struct OnboardingCardsView: View {
                                 price: "$0",
                                 badge: nil,
                                 detail: L10n.t(
-                                    "1 receptor + máx. 2 emisores · Wi-Fi local con ambos dispositivos abiertos · Con anuncios al abrir",
-                                    "1 receiver + max 2 senders · Local Wi-Fi while both devices stay open · App-open ads",
+                                    "1 receptor + máx. 2 emisores · Máx. 45 GB/mes · Wi-Fi local con ambos dispositivos abiertos · Con anuncios al abrir",
+                                    "1 receiver + max 2 senders · Max 45 GB/mo · Local Wi-Fi while both devices stay open · App-open ads",
                                 ),
                             )
+
+                            HStack(alignment: .top, spacing: 8) {
+                                Image(systemName: "info.circle.fill")
+                                    .font(.caption)
+                                    .foregroundStyle(.cyan)
+                                    .padding(.top, 2)
+                                Text(L10n.t(
+                                    "Límite de transferencia: máximo 45 GB al mes por usuario (aplica en plan Gratis y Pro). ¿Necesitas transferir más? Con Tailscale puedes expandir el límite mensual sin restricciones.",
+                                    "Transfer limit: max 45 GB per month per user (applies to both Free and Pro). Need more? Connect via Tailscale to expand your monthly limit.",
+                                ))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .padding(12)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Color.cyan.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                         }
                     }
                     .padding(22)

@@ -42,6 +42,7 @@ type Server struct {
 	cfg       Config
 	hub       *Hub
 	licenses  *LicenseStore
+	quota     *MonthlyQuotaStore
 	startedAt time.Time
 	mux       *http.ServeMux
 }
@@ -57,6 +58,7 @@ func NewServer(cfg Config) *Server {
 		cfg:       cfg,
 		hub:       NewHub(cfg.MaxTunnels, cfg.MaxStreamsPerPixel),
 		licenses:  NewLicenseStore(cfg.LicensesFile),
+		quota:     NewMonthlyQuotaStore(cfg.LicensesFile),
 		startedAt: time.Now().UTC(),
 		mux:       http.NewServeMux(),
 	}
@@ -281,6 +283,24 @@ func (s *Server) handleRelayProxy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	isTransferUpload := strings.HasPrefix(targetPath, "/v1/transfers") &&
+		(r.Method == http.MethodPost || r.Method == http.MethodPut)
+	if isTransferUpload {
+		incoming := r.ContentLength
+		if incoming < 0 {
+			incoming = 0
+		}
+		if allowed, used, limit := s.quota.Check(pixelID, incoming); !allowed {
+			writeJSON(w, http.StatusTooManyRequests, map[string]any{
+				"error":      "monthly_quota_exceeded",
+				"usedBytes":  used,
+				"limitBytes": limit,
+				"message":    "Límite mensual de 45 GB alcanzado. Conecta por Tailscale para expandir el límite mensual.",
+			})
+			return
+		}
+	}
+
 	stream, release, err := s.hub.OpenStream(pixelID)
 	if err != nil {
 		switch {
@@ -297,6 +317,9 @@ func (s *Server) handleRelayProxy(w http.ResponseWriter, r *http.Request) {
 	var bytesRelayed int64
 	defer func() {
 		release(bytesRelayed)
+		if isTransferUpload && bytesRelayed > 0 {
+			s.quota.Add(pixelID, bytesRelayed)
+		}
 	}()
 
 	_ = stream.SetDeadline(time.Now().Add(s.cfg.StreamTimeout))

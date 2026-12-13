@@ -22,8 +22,8 @@ android {
         applicationId = "com.galerybridge.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 19
-        versionName = "1.2.7"
+        versionCode = 20
+        versionName = "1.2.8"
     }
 
     buildFeatures {

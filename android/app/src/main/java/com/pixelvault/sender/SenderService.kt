@@ -656,6 +656,7 @@ class SenderService : Service() {
             val msg = e.message.orEmpty()
             val isServerOrAuthFailure = msg.contains("HTTP 401") ||
                 msg.contains("HTTP 403") ||
+                msg.contains("HTTP 429") ||
                 msg.contains("HTTP 507") ||
                 msg.contains("HTTP 500") ||
                 msg.contains("HTTP 502") ||

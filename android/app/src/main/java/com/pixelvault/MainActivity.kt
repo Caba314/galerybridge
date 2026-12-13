@@ -1058,11 +1058,11 @@ class MainActivity : Activity() {
                     card.addView(OledGlassUi.bodyText(
                         this,
                         L10n.t(
-                            "Puedes empezar gratis en Wi-Fi local o activar Pro para respaldo 24/7 automático desde cualquier lugar.",
-                            "Start free on local Wi-Fi or upgrade to Pro for automatic 24/7 backup from anywhere.",
+                            "Puedes empezar gratis en Wi-Fi local o activar Pro para respaldo 24/7. Límite mensual: máx. 45 GB/mes por usuario (Gratis y Pro). ¿Necesitas más? Con Tailscale puedes expandir el límite mensual.",
+                            "Start free on local Wi-Fi or upgrade to Pro for 24/7 backup. Monthly limit: max 45 GB/month per user (Free & Pro). Need more? Connect via Tailscale to expand your monthly limit.",
                         ),
                         OledGlassUi.TEXT_SECONDARY,
-                        14f,
+                        13.5f,
                     ))
 
                     data class PlanRow(val id: Int, val title: String, val price: String, val detail: String, val accent: Int)
@@ -1071,21 +1071,21 @@ class MainActivity : Activity() {
                             0,
                             L10n.t("Pro Anual · Ahorra 16%", "Pro Yearly · Save 16%"),
                             L10n.t("$14.99 / año", "$14.99 / yr"),
-                            L10n.t("1 receptor + emisores ilimitados · 24/7 en segundo plano · Relay E2EE o Tailscale · Sin anuncios", "1 receiver + unlimited senders · 24/7 background · E2EE Relay or Tailscale · Ad-free"),
+                            L10n.t("1 receptor + emisores ilimitados · 24/7 en segundo plano · Máx. 45 GB/mes (expansible con Tailscale) · Sin anuncios", "1 receiver + unlimited senders · 24/7 background · Max 45 GB/mo (expandable via Tailscale) · Ad-free"),
                             OledGlassUi.ACCENT_GREEN,
                         ),
                         PlanRow(
                             1,
                             L10n.t("Pro Mensual", "Pro Monthly"),
                             L10n.t("$1.49 / mes", "$1.49 / mo"),
-                            L10n.t("1 receptor + emisores ilimitados · 24/7 en segundo plano · Relay E2EE o Tailscale · Sin anuncios", "1 receiver + unlimited senders · 24/7 background · E2EE Relay or Tailscale · Ad-free"),
+                            L10n.t("1 receptor + emisores ilimitados · 24/7 en segundo plano · Máx. 45 GB/mes (expansible con Tailscale) · Sin anuncios", "1 receiver + unlimited senders · 24/7 background · Max 45 GB/mo (expandable via Tailscale) · Ad-free"),
                             OledGlassUi.ACCENT_GREEN,
                         ),
                         PlanRow(
                             2,
                             L10n.t("Plan Gratis", "Free Plan"),
                             "$0",
-                            L10n.t("1 receptor + máx. 2 emisores · Wi-Fi local con ambos dispositivos abiertos · Con anuncios al abrir", "1 receiver + max 2 senders · Local Wi-Fi while both devices stay open · App-open ads"),
+                            L10n.t("1 receptor + máx. 2 emisores · Máx. 45 GB/mes · Wi-Fi local con ambos dispositivos abiertos · Con anuncios al abrir", "1 receiver + max 2 senders · Max 45 GB/mo · Local Wi-Fi while both devices stay open · App-open ads"),
                             OledGlassUi.ACCENT_CYAN,
                         ),
                     )
