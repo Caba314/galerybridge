@@ -12,6 +12,7 @@ struct SettingsTabView: View {
                     Toggle(L10n.t("Respaldo automático al abrir", "Auto-backup on launch"), isOn: $engine.autoSyncEnabled)
                     Toggle(L10n.t("Originales sin editar (ProRAW / cámara)", "Unedited originals (ProRAW / camera)"), isOn: $engine.preferUneditedOriginals)
                     Toggle(L10n.t("Incluir video de Live Photos (.mov)", "Include Live Photos video (.mov)"), isOn: $engine.includeLivePhotoVideos)
+                    Toggle(L10n.t("Omitir capturas de pantalla", "Skip screenshots"), isOn: $engine.skipScreenshots)
                     Toggle(L10n.t("Liberar espacio al terminar envío", "Free up space after upload"), isOn: $engine.autoPromptDeleteAfterSync)
                 } header: {
                     Text(L10n.t("Respaldo y calidad", "Backup & Quality"))
@@ -66,18 +67,29 @@ struct SettingsTabView: View {
                             .foregroundStyle(.cyan)
                         }
                     }
+                    if isProPlanActive, let portalURL = URL(string: "https://159-54-142-160.sslip.io/billing/portal") {
+                        Link(destination: portalURL) {
+                            HStack {
+                                Text(L10n.t("Gestionar suscripción / Facturas", "Manage subscription / Billing"))
+                                Spacer()
+                                Image(systemName: "arrow.up.right")
+                                    .font(.caption.weight(.semibold))
+                            }
+                            .foregroundStyle(.cyan)
+                        }
+                    }
                 } header: {
                     Text(L10n.t("Plan y suscripción", "Plan & Subscription"))
                 } footer: {
                     Text(
                         isProPlanActive
                             ? L10n.t(
-                                "Respaldo remoto E2EE 24/7 y experiencia libre de anuncios activos.",
-                                "24/7 E2EE remote backup and ad-free experience active.",
+                                "Respaldo remoto E2EE 24/7 y experiencia libre de anuncios activos. Límite mensual: 45 GB/mes (expansible con Tailscale).",
+                                "24/7 E2EE remote backup and ad-free experience active. Monthly cap: 45 GB/mo (expandable via Tailscale).",
                             )
                             : L10n.t(
-                                "Wi-Fi local es gratis e ilimitado. Activa Pro en tu dispositivo receptor con tu código GB-XXXX para respaldar desde cualquier lugar.",
-                                "Local Wi-Fi is free and unlimited. Activate Pro on your receiver device with your GB-XXXX code to back up from anywhere.",
+                                "Plan Gratis: 1 receptor + máx. 2 emisores, máx. 45 GB/mes (expansible con Tailscale). Activa Pro en tu receptor para respaldo 24/7.",
+                                "Free Plan: 1 receiver + max 2 senders, max 45 GB/mo (expandable via Tailscale). Activate Pro on your receiver for 24/7 backup.",
                             ),
                     )
                 }

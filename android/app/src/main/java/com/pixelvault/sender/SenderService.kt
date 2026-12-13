@@ -525,6 +525,8 @@ class SenderService : Service() {
             }.getOrNull() ?: continue
 
             if (health.pixelId != creds.pixelId) continue
+            store.lastMonthlyUsedBytes = health.monthlyUsedBytes
+            store.lastMonthlyLimitBytes = health.monthlyLimitBytes
 
             var updated = creds
             var changed = false
@@ -750,6 +752,15 @@ class SenderService : Service() {
 
                 val filename = cursor.getString(nameIdx)?.takeIf { it.isNotBlank() } ?: "media_$id"
                 if (filename.startsWith("._") || filename.startsWith(".pending")) continue
+                if (store.skipScreenshots && (
+                        relPath.contains("screenshot", ignoreCase = true) ||
+                            relPath.contains("captura", ignoreCase = true) ||
+                            filename.contains("screenshot", ignoreCase = true) ||
+                            filename.startsWith("captura", ignoreCase = true)
+                        )
+                ) {
+                    continue
+                }
                 val mime = cursor.getString(mimeIdx)?.takeIf { it.isNotBlank() } ?: defaultMime
                 val dateSec = cursor.getLong(dateIdx)
                 val rawDateTaken = if (dateTakenIdx >= 0) cursor.getLong(dateTakenIdx) else 0L

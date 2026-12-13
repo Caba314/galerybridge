@@ -18,6 +18,7 @@ func main() {
 	authSecret := os.Getenv("RELAY_AUTH_SECRET")
 	licensesFile := envString("LICENSES_FILE", "/data/licenses.json")
 	stripeWebhookSecret := os.Getenv("STRIPE_WEBHOOK_SECRET")
+	stripePortalURL := os.Getenv("STRIPE_PORTAL_URL")
 	maxBodyMB := envInt("MAX_BODY_MB", 36)
 	maxTunnels := envInt("MAX_TUNNELS", 2000)
 	maxStreams := envInt("MAX_STREAMS_PER_PIXEL", 8)
@@ -30,6 +31,7 @@ func main() {
 		AuthSecret:          authSecret,
 		LicensesFile:        licensesFile,
 		StripeWebhookSecret: stripeWebhookSecret,
+		StripePortalURL:     stripePortalURL,
 		MaxBodyBytes:        int64(maxBodyMB) * 1024 * 1024,
 		MaxTunnels:          maxTunnels,
 		MaxStreamsPerPixel:  maxStreams,

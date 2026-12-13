@@ -101,6 +101,10 @@ struct HomeTabView: View {
 
                     backupOverviewCard
 
+                    if engine.credentials != nil {
+                        monthlyQuotaCard
+                    }
+
                     if engine.failedCount > 0 || engine.lastError != nil {
                         errorNoticeBanner
                     }
@@ -783,5 +787,57 @@ struct HomeTabView: View {
                 }
             }
         }
+    }
+
+    private var monthlyQuotaCard: some View {
+        let isTailscale = engine.activeEndpoint?.routeKind == .remote
+        let limit = max(1, engine.monthlyLimitBytes)
+        let used = max(0, engine.monthlyUsedBytes)
+        let ratio = min(1.0, Double(used) / Double(limit))
+        let pct = Int((ratio * 100.0).rounded())
+        let usedGb = String(format: "%.1f", Double(used) / (1024.0 * 1024.0 * 1024.0))
+        let limitGb = String(format: "%.0f", Double(limit) / (1024.0 * 1024.0 * 1024.0))
+        let tint: Color = isTailscale ? .green : (pct >= 90 ? .red : (pct >= 75 ? .orange : .cyan))
+
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Label(
+                    L10n.t("Cuota mensual", "Monthly quota"),
+                    systemImage: isTailscale ? "infinity.circle.fill" : "gauge.with.dots.needle.33percent",
+                )
+                .font(.subheadline.weight(.semibold))
+                Spacer()
+                Text(
+                    isTailscale
+                        ? L10n.t("Tailscale · Sin límite", "Tailscale · Unlimited")
+                        : "\(usedGb) / \(limitGb) GB (\(pct)%)",
+                )
+                .font(.caption.weight(.bold))
+                .foregroundStyle(tint)
+            }
+
+            if !isTailscale {
+                ProgressView(value: ratio)
+                    .tint(tint)
+            }
+
+            Text(
+                isTailscale
+                    ? L10n.t(
+                        "Conectado por Tailscale: las transferencias directas no descuentan de tus \(limitGb) GB mensuales.",
+                        "Connected via Tailscale: direct transfers do not count toward your \(limitGb) GB monthly cap.",
+                    )
+                    : L10n.t(
+                        "Se reinicia el 1.º de cada mes. Conecta por Tailscale si necesitas expandir este límite.",
+                        "Resets on the 1st of each month. Connect via Tailscale to expand this limit.",
+                    ),
+            )
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.appSubtleFill, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 }

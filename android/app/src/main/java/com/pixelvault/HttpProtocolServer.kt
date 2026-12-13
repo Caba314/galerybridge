@@ -303,6 +303,8 @@ class HttpProtocolServer(
                 .put("pixelId", store.pixelId)
                 .put("alias", store.getInstanceAlias())
                 .put("freeBytes", queryAvailableStorageBytes())
+                .put("monthlyUsedBytes", MonthlyTransferQuota.usedBytes(context))
+                .put("monthlyLimitBytes", MonthlyTransferQuota.MONTHLY_LIMIT_BYTES)
                 .put("port", boundPort)
             routes.lanIp?.let { payload.put("lanIp", it) }
             routes.tailscaleIp?.let { payload.put("tailscaleIp", it) }

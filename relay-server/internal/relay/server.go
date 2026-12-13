@@ -31,6 +31,7 @@ type Config struct {
 	AuthSecret          string
 	LicensesFile        string
 	StripeWebhookSecret string
+	StripePortalURL     string
 	MaxBodyBytes        int64
 	MaxTunnels          int
 	MaxStreamsPerPixel  int
@@ -69,6 +70,7 @@ func NewServer(cfg Config) *Server {
 	s.mux.HandleFunc("/v1/admin/licenses/", s.handleAdminLicenseByKey)
 	s.mux.HandleFunc("/v1/webhook/stripe", s.handleStripeWebhook)
 	s.mux.HandleFunc("/checkout/success", s.handleCheckoutSuccess)
+	s.mux.HandleFunc("/billing/portal", s.handleBillingPortal)
 	s.mux.HandleFunc("/r/", s.handleRelayProxy)
 	return s
 }
@@ -423,3 +425,40 @@ func writeJSON(w http.ResponseWriter, status int, payload any) {
 func writeJSONError(w http.ResponseWriter, status int, code string) {
 	writeJSON(w, status, map[string]string{"error": code})
 }
+
+func (s *Server) handleBillingPortal(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeJSONError(w, http.StatusMethodNotAllowed, "method_not_allowed")
+		return
+	}
+	if portalURL := strings.TrimSpace(s.cfg.StripePortalURL); portalURL != "" {
+		http.Redirect(w, r, portalURL, http.StatusFound)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	_, _ = io.WriteString(w, `<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>GaleryBridge · Suscripción</title>
+  <style>
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0b0f17; color: #f8fafc; display: flex; min-height: 100vh; align-items: center; justify-content: center; padding: 24px; }
+    .card { max-width: 480px; width: 100%; background: #111827; border: 1px solid #1f2937; border-radius: 20px; padding: 28px; box-sizing: border-box; }
+    h1 { font-size: 1.35rem; margin: 0 0 12px; }
+    p { color: #94a3b8; line-height: 1.55; font-size: 0.95rem; margin: 0 0 14px; }
+    a.btn { display: inline-block; margin-top: 8px; padding: 12px 18px; border-radius: 999px; background: #38bdf8; color: #082f49; font-weight: 700; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Gestionar suscripción · GaleryBridge Pro</h1>
+    <p>Para actualizar tu método de pago, descargar facturas o cancelar tu suscripción, abre el enlace de gestión incluido en tu correo de confirmación de Stripe.</p>
+    <p>To update your payment method, download invoices, or cancel your subscription, open the billing management link in your Stripe receipt email.</p>
+    <a class="btn" href="https://caba314.github.io/galerybridge/#planes">Volver a GaleryBridge</a>
+  </div>
+</body>
+</html>`)
+}
+

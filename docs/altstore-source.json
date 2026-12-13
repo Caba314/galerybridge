@@ -1,0 +1,51 @@
+{
+  "name": "GaleryBridge Official",
+  "identifier": "com.galerybridge.source",
+  "subtitle": "Private E2EE lossless photo & video backup between your devices.",
+  "description": "Official SideStore / AltStore repository for GaleryBridge on iPhone and iPad.",
+  "iconURL": "https://caba314.github.io/galerybridge/assets/icon.png",
+  "website": "https://caba314.github.io/galerybridge/",
+  "tintColor": "#38BDF8",
+  "featuredApps": [
+    "com.pixelvault.ios"
+  ],
+  "apps": [
+    {
+      "name": "GaleryBridge",
+      "bundleIdentifier": "com.pixelvault.ios",
+      "developerName": "Antonio Caballero",
+      "subtitle": "Private E2EE lossless gallery backup",
+      "localizedDescription": "Back up your iPhone and iPad photos & 4K videos in 100% original quality directly to your Android receiver over local Wi-Fi, Tailscale, or Zero-Knowledge E2EE Relay. Supports HEIC, RAW, ProRAW, Live Photos, Dynamic Island Live Activities, and adaptive iPad layouts.",
+      "iconURL": "https://caba314.github.io/galerybridge/assets/icon.png",
+      "tintColor": "#38BDF8",
+      "category": "utilities",
+      "screenshots": [
+        "https://caba314.github.io/galerybridge/assets/screenshot-1-home-en.png",
+        "https://caba314.github.io/galerybridge/assets/screenshot-2-pair-en.png",
+        "https://caba314.github.io/galerybridge/assets/screenshot-3-settings-en.png"
+      ],
+      "versions": [
+        {
+          "version": "1.3.0",
+          "buildVersion": "21",
+          "date": "2026-12-12",
+          "localizedDescription": "Monthly 45 GB transfer quota meter (expandable via Tailscale), skip screenshots filter, Stripe billing management link, and official SideStore/AltStore auto-update source.",
+          "downloadURL": "https://github.com/Caba314/galerybridge/releases/download/v1.3.0/GaleryBridge-v1.3.0.ipa",
+          "size": 6552813,
+          "minOSVersion": "17.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [
+          "com.apple.security.application-groups"
+        ],
+        "privacy": {
+          "NSPhotoLibraryUsageDescription": "Reads and backs up your photos and videos in original lossless quality to your paired receiver.",
+          "NSCameraUsageDescription": "Scans the QR code on your receiver device for secure pairing.",
+          "NSLocalNetworkUsageDescription": "Discovers your paired receiver automatically over your local Wi-Fi network."
+        }
+      }
+    }
+  ],
+  "news": []
+}

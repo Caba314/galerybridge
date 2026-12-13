@@ -23,6 +23,8 @@ data class HealthResponse(
     val port: Int?,
     val lanIp: String?,
     val tailscaleIp: String?,
+    val monthlyUsedBytes: Long = 0L,
+    val monthlyLimitBytes: Long = com.pixelvault.MonthlyTransferQuota.MONTHLY_LIMIT_BYTES,
 )
 
 data class PairResponse(
@@ -455,6 +457,9 @@ object PixelTlsClient {
             port = j.optInt("port", 0).takeIf { it > 0 },
             lanIp = j.optString("lanIp", "").ifBlank { null },
             tailscaleIp = j.optString("tailscaleIp", "").ifBlank { null },
+            monthlyUsedBytes = j.optLong("monthlyUsedBytes", 0L).coerceAtLeast(0L),
+            monthlyLimitBytes = j.optLong("monthlyLimitBytes", com.pixelvault.MonthlyTransferQuota.MONTHLY_LIMIT_BYTES)
+                .takeIf { it > 0L } ?: com.pixelvault.MonthlyTransferQuota.MONTHLY_LIMIT_BYTES,
         )
     }
 

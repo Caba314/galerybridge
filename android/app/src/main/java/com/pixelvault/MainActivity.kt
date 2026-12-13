@@ -1700,8 +1700,94 @@ class MainActivity : Activity() {
         metricsRow.addView(OledGlassUi.metricTile(this, L10n.t("Equipos", "Devices"), snap.pairedDevices.size.toString(), OledGlassUi.TEXT_PRIMARY).first)
         container.addView(metricsRow)
 
+        addMonthlyQuotaCard(
+            container = container,
+            usedBytes = MonthlyTransferQuota.usedBytes(this),
+            limitBytes = MonthlyTransferQuota.MONTHLY_LIMIT_BYTES,
+            isTailscaleRoute = false,
+        )
+
         // Battery Card (only if restricted)
         addBatteryCardIfNeeded(container, alwaysShow = false)
+    }
+
+    private fun addMonthlyQuotaCard(
+        container: LinearLayout,
+        usedBytes: Long,
+        limitBytes: Long,
+        isTailscaleRoute: Boolean,
+    ) {
+        val safeLimit = limitBytes.coerceAtLeast(1L)
+        val pct = ((usedBytes.toDouble() / safeLimit.toDouble()) * 100.0).toInt().coerceIn(0, 100)
+        val usedGb = String.format(Locale.US, "%.1f", usedBytes.toDouble() / (1024.0 * 1024.0 * 1024.0))
+        val limitGb = String.format(Locale.US, "%.0f", safeLimit.toDouble() / (1024.0 * 1024.0 * 1024.0))
+        val accent = when {
+            isTailscaleRoute -> OledGlassUi.ACCENT_GREEN
+            pct >= 90 -> OledGlassUi.ACCENT_RED
+            pct >= 75 -> OledGlassUi.ACCENT_ORANGE
+            else -> OledGlassUi.ACCENT_CYAN
+        }
+
+        val card = OledGlassUi.glassCard(this)
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val title = TextView(this).apply {
+            text = L10n.t("Cuota mensual de transferencia", "Monthly transfer quota")
+            setTextColor(OledGlassUi.TEXT_PRIMARY)
+            textSize = 14f
+            setTypeface(null, Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val valueLabel = TextView(this).apply {
+            text = if (isTailscaleRoute) {
+                L10n.t("Tailscale · Sin límite", "Tailscale · Unlimited")
+            } else {
+                "$usedGb / $limitGb GB ($pct%)"
+            }
+            setTextColor(accent)
+            textSize = 13f
+            setTypeface(null, Typeface.BOLD)
+        }
+        header.addView(title)
+        header.addView(valueLabel)
+        card.addView(header)
+
+        if (!isTailscaleRoute) {
+            val bar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 100
+                progress = pct
+                progressTintList = android.content.res.ColorStateList.valueOf(accent)
+                progressBackgroundTintList = android.content.res.ColorStateList.valueOf(OledGlassUi.BORDER_SUBTLE)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    OledGlassUi.dp(this@MainActivity, 8),
+                ).apply {
+                    topMargin = OledGlassUi.dp(this@MainActivity, 10)
+                    bottomMargin = OledGlassUi.dp(this@MainActivity, 8)
+                }
+            }
+            card.addView(bar)
+        }
+
+        card.addView(OledGlassUi.bodyText(
+            this,
+            if (isTailscaleRoute) {
+                L10n.t(
+                    "Conectado por Tailscale: las transferencias directas no descuentan de tus $limitGb GB mensuales.",
+                    "Connected via Tailscale: direct transfers do not count toward your $limitGb GB monthly cap.",
+                )
+            } else {
+                L10n.t(
+                    "Se reinicia el 1.º de cada mes. Conecta por Tailscale si necesitas expandir este límite.",
+                    "Resets on the 1st of each month. Connect via Tailscale if you need to expand this limit.",
+                )
+            },
+            OledGlassUi.TEXT_SECONDARY,
+            12f,
+        ))
+        container.addView(card)
     }
 
     private fun friendlyDisplayFilename(raw: String): String {
@@ -2036,21 +2122,75 @@ class MainActivity : Activity() {
             ) {
                 showProConnectionSetupDialog()
             })
+            proCard.addView(OledGlassUi.glassButton(
+                this,
+                L10n.t("Gestionar suscripción / Facturas", "Manage subscription / Billing"),
+                OledGlassUi.TEXT_PRIMARY,
+                OledGlassUi.BORDER_SUBTLE,
+            ) {
+                runCatching {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://159-54-142-160.sslip.io/billing/portal")))
+                }
+            })
         }
         container.addView(proCard)
 
-        container.addView(OledGlassUi.sectionHeader(this, L10n.t("Dispositivos vinculados", "Paired devices")))
+        val maxFreeSenders = if (isPro) "" else " (${snap.pairedDevices.size}/2)"
+        container.addView(OledGlassUi.sectionHeader(this, L10n.t("Dispositivos vinculados$maxFreeSenders", "Paired devices$maxFreeSenders")))
         val devicesCard = OledGlassUi.glassCard(this)
         if (snap.pairedDevices.isEmpty()) {
             devicesCard.addView(OledGlassUi.bodyText(this, L10n.t("Ningún dispositivo vinculado todavía.", "No paired devices yet."), OledGlassUi.TEXT_SECONDARY))
         } else {
-            val listText = snap.pairedDevices.joinToString("\n") { "• ${it.deviceName}" }
-            devicesCard.addView(OledGlassUi.bodyText(this, listText, OledGlassUi.TEXT_PRIMARY, 14f))
-            devicesCard.addView(OledGlassUi.glassButton(this, L10n.t("Revocar dispositivos", "Revoke devices"), OledGlassUi.ACCENT_RED, OledGlassUi.BORDER_RED) {
-                receiverStore.revokeAllDevices()
-                clearInputFocus()
-                renderActiveScreen()
-            })
+            snap.pairedDevices.forEachIndexed { idx, device ->
+                if (idx > 0) devicesCard.addView(OledGlassUi.hairlineDivider(this))
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, OledGlassUi.dp(this@MainActivity, 6), 0, OledGlassUi.dp(this@MainActivity, 6))
+                }
+                val nameTv = TextView(this).apply {
+                    text = device.deviceName
+                    setTextColor(OledGlassUi.TEXT_PRIMARY)
+                    textSize = 14f
+                    setTypeface(null, Typeface.BOLD)
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                }
+                val removeBtn = TextView(this).apply {
+                    text = L10n.t("Desvincular", "Unlink")
+                    setTextColor(OledGlassUi.ACCENT_RED)
+                    textSize = 12.5f
+                    setTypeface(null, Typeface.BOLD)
+                    background = OledGlassUi.roundedBox(this@MainActivity, OledGlassUi.BG_PURE_BLACK, OledGlassUi.BORDER_RED, 99, 1)
+                    val hPad = OledGlassUi.dp(this@MainActivity, 12)
+                    val vPad = OledGlassUi.dp(this@MainActivity, 6)
+                    setPadding(hPad, vPad, hPad, vPad)
+                    setOnClickListener {
+                        AlertDialog.Builder(this@MainActivity)
+                            .setTitle(L10n.t("¿Desvincular emisor?", "Unlink sender?"))
+                            .setMessage(L10n.t(
+                                "Se revocará el acceso de «${device.deviceName}» y se liberará su espacio de dispositivo vinculado.",
+                                "Access for \"${device.deviceName}\" will be revoked and its paired device slot will be freed.",
+                            ))
+                            .setPositiveButton(L10n.t("Desvincular", "Unlink")) { _, _ ->
+                                receiverStore.revokeDevice(device.deviceId)
+                                clearInputFocus()
+                                renderActiveScreen()
+                            }
+                            .setNegativeButton(L10n.t("Cancelar", "Cancel"), null)
+                            .show()
+                    }
+                }
+                row.addView(nameTv)
+                row.addView(removeBtn)
+                devicesCard.addView(row)
+            }
+            if (snap.pairedDevices.size > 1) {
+                devicesCard.addView(OledGlassUi.glassButton(this, L10n.t("Revocar todos los dispositivos", "Revoke all devices"), OledGlassUi.ACCENT_RED, OledGlassUi.BORDER_RED) {
+                    receiverStore.revokeAllDevices()
+                    clearInputFocus()
+                    renderActiveScreen()
+                })
+            }
         }
         container.addView(devicesCard)
 
@@ -2279,6 +2419,14 @@ class MainActivity : Activity() {
                 })
                 container.addView(permCard)
             }
+
+            val isTailscale = status.activeRoute.orEmpty().contains("Tailscale", ignoreCase = true)
+            addMonthlyQuotaCard(
+                container = container,
+                usedBytes = senderStore.lastMonthlyUsedBytes,
+                limitBytes = senderStore.lastMonthlyLimitBytes,
+                isTailscaleRoute = isTailscale,
+            )
         } else {
             populateSenderPairingCard(container)
         }
@@ -2474,6 +2622,15 @@ class MainActivity : Activity() {
             if (enabled && senderStore.autoSyncEnabled && senderStore.loadCredentials() != null) {
                 SenderService.syncNow(this)
             }
+        }.first)
+        prefsCard.addView(OledGlassUi.hairlineDivider(this))
+        prefsCard.addView(OledGlassUi.toggleRow(
+            this,
+            L10n.t("Omitir capturas de pantalla", "Skip screenshots"),
+            L10n.t("Evita subir capturas de pantalla para ahorrar espacio y cuota mensual.", "Skips screenshots to save storage and monthly transfer quota."),
+            senderStore.skipScreenshots,
+        ) { enabled ->
+            senderStore.skipScreenshots = enabled
         }.first)
         prefsCard.addView(OledGlassUi.hairlineDivider(this))
         prefsCard.addView(OledGlassUi.toggleRow(

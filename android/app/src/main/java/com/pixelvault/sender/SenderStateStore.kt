@@ -125,11 +125,31 @@ class SenderStateStore private constructor(context: Context) {
             updateLiveStatus { it }
         }
 
+    var skipScreenshots: Boolean
+        get() = prefs.getBoolean("skip_screenshots", false)
+        set(value) {
+            prefs.edit().putBoolean("skip_screenshots", value).apply()
+            updateLiveStatus { it }
+        }
+
     var allowCellularSync: Boolean
         get() = prefs.getBoolean("allow_cellular_sync", true)
         set(value) {
             prefs.edit().putBoolean("allow_cellular_sync", value).apply()
             updateLiveStatus { it }
+        }
+
+    var lastMonthlyUsedBytes: Long
+        get() = prefs.getLong("last_monthly_used_bytes", 0L).coerceAtLeast(0L)
+        set(value) {
+            prefs.edit().putLong("last_monthly_used_bytes", value.coerceAtLeast(0L)).apply()
+        }
+
+    var lastMonthlyLimitBytes: Long
+        get() = prefs.getLong("last_monthly_limit_bytes", com.pixelvault.MonthlyTransferQuota.MONTHLY_LIMIT_BYTES)
+            .takeIf { it > 0L } ?: com.pixelvault.MonthlyTransferQuota.MONTHLY_LIMIT_BYTES
+        set(value) {
+            if (value > 0L) prefs.edit().putLong("last_monthly_limit_bytes", value).apply()
         }
 
     fun loadCredentials(): PairingCredentials? {

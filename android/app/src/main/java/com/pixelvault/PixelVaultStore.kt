@@ -443,6 +443,19 @@ class PixelVaultStore private constructor(private val appContext: Context) {
         return count
     }
 
+    fun revokeDevice(deviceId: String): Boolean {
+        val count = dbHelper.writableDatabase.update(
+            "paired_devices",
+            ContentValues().apply { put("revoked", 1) },
+            "device_id = ? AND revoked = 0",
+            arrayOf(deviceId),
+        )
+        if (count > 0) {
+            notifyListeners()
+        }
+        return count > 0
+    }
+
     fun beginTransfer(
         deviceIdRaw: String,
         assetIdRaw: String,

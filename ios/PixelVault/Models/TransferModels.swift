@@ -165,6 +165,8 @@ struct HealthResponse: Codable, Sendable {
     let port: Int?
     let lanIp: String?
     let tailscaleIp: String?
+    let monthlyUsedBytes: Int64?
+    let monthlyLimitBytes: Int64?
 
     enum CodingKeys: String, CodingKey {
         case protocolVersion = "protocol"
@@ -174,6 +176,8 @@ struct HealthResponse: Codable, Sendable {
         case port
         case lanIp
         case tailscaleIp
+        case monthlyUsedBytes
+        case monthlyLimitBytes
     }
 }
 

@@ -131,9 +131,19 @@ final class SyncEngine: ObservableObject {
             }
         }
     }
+    @Published private(set) var monthlyUsedBytes: Int64 = 0
+    @Published private(set) var monthlyLimitBytes: Int64 = 45 * 1024 * 1024 * 1024
     @Published var includeLivePhotoVideos: Bool {
         didSet {
             UserDefaults.standard.set(includeLivePhotoVideos, forKey: Self.includeLivePhotoVideosKey)
+            if !isSyncing {
+                Task { await scanPhotoLibrary() }
+            }
+        }
+    }
+    @Published var skipScreenshots: Bool {
+        didSet {
+            UserDefaults.standard.set(skipScreenshots, forKey: Self.skipScreenshotsKey)
             if !isSyncing {
                 Task { await scanPhotoLibrary() }
             }
@@ -202,6 +212,7 @@ final class SyncEngine: ObservableObject {
     private static let autoSyncKey = "pixelvault.auto_sync_enabled"
     private static let preferUneditedOriginalsKey = "pixelvault.prefer_unedited_originals"
     private static let includeLivePhotoVideosKey = "pixelvault.include_live_photo_videos"
+    private static let skipScreenshotsKey = "pixelvault.skip_screenshots"
     private static let allowCellularSyncKey = "pixelvault.allow_cellular_sync"
     private static let autoPromptDeleteAfterSyncKey = "pixelvault.auto_prompt_delete_after_sync"
 
@@ -240,6 +251,10 @@ final class SyncEngine: ObservableObject {
         self.includeLivePhotoVideos = Self.loadBoolPreference(
             forKey: Self.includeLivePhotoVideosKey,
             defaultValue: true,
+        )
+        self.skipScreenshots = Self.loadBoolPreference(
+            forKey: Self.skipScreenshotsKey,
+            defaultValue: false,
         )
         self.allowCellularSync = Self.loadBoolPreference(
             forKey: Self.allowCellularSyncKey,
@@ -670,6 +685,7 @@ final class SyncEngine: ObservableObject {
 
         let preferUnedited = preferUneditedOriginals
         let includeLiveVideos = includeLivePhotoVideos
+        let skipScreens = skipScreenshots
         let completedAssetIds = await inventoryStore.completedAssetIds()
 
         let scanResult: (items: [InventoryItem], existingAssetIds: Set<String>) = await Task.detached(priority: .utility) {
@@ -685,6 +701,9 @@ final class SyncEngine: ObservableObject {
             existingIds.reserveCapacity(fetched.count)
             fetched.enumerateObjects { asset, _, _ in
                 guard asset.mediaType == .image || asset.mediaType == .video else { return }
+                if skipScreens && asset.mediaType == .image && asset.mediaSubtypes.contains(.photoScreenshot) {
+                    return
+                }
                 existingIds.insert(asset.localIdentifier)
                 let isVideo = asset.mediaType == .video
                 let primaryCompleted = completedAssetIds.contains(asset.localIdentifier)
@@ -890,6 +909,8 @@ final class SyncEngine: ObservableObject {
                 timeoutInterval: 12.0,
             )
             pixelFreeBytes = health.freeBytes
+            if let used = health.monthlyUsedBytes { monthlyUsedBytes = max(0, used) }
+            if let limit = health.monthlyLimitBytes, limit > 0 { monthlyLimitBytes = limit }
 
             guard let fingerprint = tlsSession.observedFingerprintHex else {
                 lastError = "No se pudo verificar el certificado TLS del receptor."
@@ -1655,6 +1676,8 @@ final class SyncEngine: ObservableObject {
                     return (nil, "\(candidate.host):\(candidate.port) -> Pixel distinto (\(health.pixelId))")
                 }
                 self.pixelFreeBytes = health.freeBytes
+                if let used = health.monthlyUsedBytes { self.monthlyUsedBytes = max(0, used) }
+                if let limit = health.monthlyLimitBytes, limit > 0 { self.monthlyLimitBytes = limit }
                 let trimmedAlias = health.alias?.trimmingCharacters(in: .whitespacesAndNewlines)
                 let resolvedAlias = (trimmedAlias?.isEmpty == false) ? trimmedAlias : candidate.alias
                 let trimmedTailscale = health.tailscaleIp?.trimmingCharacters(in: .whitespacesAndNewlines)
