@@ -167,6 +167,7 @@ struct HealthResponse: Codable, Sendable {
     let tailscaleIp: String?
     let monthlyUsedBytes: Int64?
     let monthlyLimitBytes: Int64?
+    let retentionDays: Int?
 
     enum CodingKeys: String, CodingKey {
         case protocolVersion = "protocol"
@@ -178,7 +179,16 @@ struct HealthResponse: Codable, Sendable {
         case tailscaleIp
         case monthlyUsedBytes
         case monthlyLimitBytes
+        case retentionDays
     }
+}
+
+struct RetentionUpdateRequest: Codable, Sendable {
+    let retentionDays: Int
+}
+
+struct RetentionUpdateResponse: Codable, Sendable {
+    let retentionDays: Int
 }
 
 struct PairRequest: Codable, Sendable {

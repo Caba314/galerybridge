@@ -133,6 +133,8 @@ final class SyncEngine: ObservableObject {
     }
     @Published private(set) var monthlyUsedBytes: Int64 = 0
     @Published private(set) var monthlyLimitBytes: Int64 = 45 * 1024 * 1024 * 1024
+    @Published private(set) var receiverRetentionDays: Int = 2
+    @Published private(set) var isUpdatingRetention: Bool = false
     @Published var includeLivePhotoVideos: Bool {
         didSet {
             UserDefaults.standard.set(includeLivePhotoVideos, forKey: Self.includeLivePhotoVideosKey)
@@ -911,6 +913,7 @@ final class SyncEngine: ObservableObject {
             pixelFreeBytes = health.freeBytes
             if let used = health.monthlyUsedBytes { monthlyUsedBytes = max(0, used) }
             if let limit = health.monthlyLimitBytes, limit > 0 { monthlyLimitBytes = limit }
+            if let days = health.retentionDays, (1...90).contains(days) { receiverRetentionDays = days }
 
             guard let fingerprint = tlsSession.observedFingerprintHex else {
                 lastError = "No se pudo verificar el certificado TLS del receptor."
@@ -1119,6 +1122,60 @@ final class SyncEngine: ObservableObject {
             activeEndpoint = nil
             lastError = resolution.errorDetail
             statusMessage = L10n.t("No se pudo conectar con el receptor.", "Could not connect to receiver.")
+            return false
+        }
+    }
+
+    func updateReceiverRetentionDays(_ days: Int) async -> Bool {
+        let clamped = max(1, min(90, days))
+        guard let creds = credentials else { return false }
+        guard !isUpdatingRetention else { return false }
+        isUpdatingRetention = true
+        defer { isUpdatingRetention = false }
+
+        let tlsSession = PinnedTlsSession(
+            expectedFingerprintHex: creds.tlsFingerprintHex,
+            allowsCellularAccess: allowCellularSync,
+        )
+        defer { tlsSession.invalidate() }
+
+        let endpoint: DiscoveredPixel
+        if let active = activeEndpoint {
+            endpoint = active
+        } else {
+            let resolution = await resolveHealthyEndpoint(credentials: creds, tlsSession: tlsSession)
+            guard let resolved = resolution.endpoint else {
+                lastError = resolution.errorDetail ?? L10n.t(
+                    "Conecta con tu receptor para cambiar los días de almacenamiento.",
+                    "Connect to your receiver to change retention days.",
+                )
+                return false
+            }
+            activeEndpoint = resolved
+            endpoint = resolved
+        }
+
+        guard let url = makeURL(for: endpoint, path: "/v1/settings/retention") else {
+            return false
+        }
+
+        do {
+            let resp: RetentionUpdateResponse = try await performJSONRequest(
+                session: tlsSession.session,
+                url: url,
+                method: "POST",
+                body: RetentionUpdateRequest(retentionDays: clamped),
+                token: creds.accessToken,
+                timeoutInterval: 12.0,
+            )
+            receiverRetentionDays = resp.retentionDays
+            lastError = nil
+            return true
+        } catch {
+            lastError = L10n.t(
+                "No se pudo actualizar la retención en el receptor: \(error.localizedDescription)",
+                "Could not update receiver retention: \(error.localizedDescription)",
+            )
             return false
         }
     }
@@ -1678,6 +1735,7 @@ final class SyncEngine: ObservableObject {
                 self.pixelFreeBytes = health.freeBytes
                 if let used = health.monthlyUsedBytes { self.monthlyUsedBytes = max(0, used) }
                 if let limit = health.monthlyLimitBytes, limit > 0 { self.monthlyLimitBytes = limit }
+                if let days = health.retentionDays, (1...90).contains(days) { self.receiverRetentionDays = days }
                 let trimmedAlias = health.alias?.trimmingCharacters(in: .whitespacesAndNewlines)
                 let resolvedAlias = (trimmedAlias?.isEmpty == false) ? trimmedAlias : candidate.alias
                 let trimmedTailscale = health.tailscaleIp?.trimmingCharacters(in: .whitespacesAndNewlines)

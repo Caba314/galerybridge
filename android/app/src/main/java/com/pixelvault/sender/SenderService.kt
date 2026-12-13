@@ -527,6 +527,7 @@ class SenderService : Service() {
             if (health.pixelId != creds.pixelId) continue
             store.lastMonthlyUsedBytes = health.monthlyUsedBytes
             store.lastMonthlyLimitBytes = health.monthlyLimitBytes
+            store.lastReceiverRetentionDays = health.retentionDays
 
             var updated = creds
             var changed = false

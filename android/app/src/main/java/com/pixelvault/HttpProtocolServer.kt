@@ -305,6 +305,7 @@ class HttpProtocolServer(
                 .put("freeBytes", queryAvailableStorageBytes())
                 .put("monthlyUsedBytes", MonthlyTransferQuota.usedBytes(context))
                 .put("monthlyLimitBytes", MonthlyTransferQuota.MONTHLY_LIMIT_BYTES)
+                .put("retentionDays", store.getRetentionDays())
                 .put("port", boundPort)
             routes.lanIp?.let { payload.put("lanIp", it) }
             routes.tailscaleIp?.let { payload.put("tailscaleIp", it) }
@@ -315,6 +316,34 @@ class HttpProtocolServer(
 
         if (req.method == "POST" && req.path == "/v1/pair") {
             return handlePair(bodyStream, output, allowKeepAlive)
+        }
+
+        if (req.method == "POST" && req.path == "/v1/settings/retention") {
+            val auth = store.authenticateDevice(req.headers["authorization"])
+            if (auth == null) {
+                drainQuietly(bodyStream, MAX_JSON_BODY_BYTES)
+                writeJson(
+                    output,
+                    401,
+                    JSONObject().put("error", "Unauthorized"),
+                    extraHeaders = mapOf("WWW-Authenticate" to "Bearer"),
+                )
+                return false
+            }
+            val json = readJsonBody(bodyStream)
+            val requestedDays = json?.optInt("retentionDays", -1) ?: -1
+            if (requestedDays !in 1..90) {
+                writeJson(output, 400, JSONObject().put("error", "retentionDays must be between 1 and 90"))
+                return false
+            }
+            store.setRetentionDays(requestedDays)
+            writeJson(
+                output,
+                200,
+                JSONObject().put("retentionDays", store.getRetentionDays()),
+                keepAlive = allowKeepAlive,
+            )
+            return allowKeepAlive
         }
 
         // All /v1/transfers endpoints require a valid Bearer token.

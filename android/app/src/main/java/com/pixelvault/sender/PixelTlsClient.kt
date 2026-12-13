@@ -25,6 +25,7 @@ data class HealthResponse(
     val tailscaleIp: String?,
     val monthlyUsedBytes: Long = 0L,
     val monthlyLimitBytes: Long = com.pixelvault.MonthlyTransferQuota.MONTHLY_LIMIT_BYTES,
+    val retentionDays: Int = 2,
 )
 
 data class PairResponse(
@@ -448,6 +449,46 @@ object PixelTlsClient {
         return conn
     }
 
+    fun updateRetentionDays(
+        host: String,
+        port: Int,
+        expectedFingerprintHex: String,
+        accessToken: String,
+        days: Int,
+        relayBaseUrl: String? = null,
+        pixelId: String? = null,
+    ): Int {
+        val conn = openApiConnection(
+            host = host,
+            port = port,
+            path = "/v1/settings/retention",
+            method = "POST",
+            expectedFingerprintHex = expectedFingerprintHex,
+            connectTimeoutMs = 10_000,
+            readTimeoutMs = 12_000,
+            relayBaseUrl = relayBaseUrl,
+            pixelId = pixelId,
+        )
+        try {
+            conn.setRequestProperty("Authorization", "Bearer $accessToken")
+            conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            conn.doOutput = true
+            val req = JSONObject()
+                .put("retentionDays", days.coerceIn(1, 90))
+                .toString()
+                .toByteArray(Charsets.UTF_8)
+            conn.setFixedLengthStreamingMode(req.size)
+            conn.outputStream.use { it.write(req) }
+
+            val code = conn.responseCode
+            val body = readResponseBody(conn)
+            if (code !in 200..299) throw IllegalStateException("HTTP $code: $body")
+            return JSONObject(body).optInt("retentionDays", days).coerceIn(1, 90)
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     private fun parseHealth(j: JSONObject): HealthResponse {
         return HealthResponse(
             status = j.optString("status", ""),
@@ -460,6 +501,7 @@ object PixelTlsClient {
             monthlyUsedBytes = j.optLong("monthlyUsedBytes", 0L).coerceAtLeast(0L),
             monthlyLimitBytes = j.optLong("monthlyLimitBytes", com.pixelvault.MonthlyTransferQuota.MONTHLY_LIMIT_BYTES)
                 .takeIf { it > 0L } ?: com.pixelvault.MonthlyTransferQuota.MONTHLY_LIMIT_BYTES,
+            retentionDays = j.optInt("retentionDays", 2).coerceIn(1, 90),
         )
     }
 

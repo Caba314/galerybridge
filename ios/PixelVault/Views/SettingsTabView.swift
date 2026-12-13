@@ -14,13 +14,41 @@ struct SettingsTabView: View {
                     Toggle(L10n.t("Incluir video de Live Photos (.mov)", "Include Live Photos video (.mov)"), isOn: $engine.includeLivePhotoVideos)
                     Toggle(L10n.t("Omitir capturas de pantalla", "Skip screenshots"), isOn: $engine.skipScreenshots)
                     Toggle(L10n.t("Liberar espacio al terminar envío", "Free up space after upload"), isOn: $engine.autoPromptDeleteAfterSync)
+                    if engine.credentials != nil {
+                        HStack {
+                            Picker(
+                                L10n.t("Guardar copias en el receptor", "Keep copies on receiver"),
+                                selection: Binding(
+                                    get: { engine.receiverRetentionDays },
+                                    set: { newDays in
+                                        Task {
+                                            _ = await engine.updateReceiverRetentionDays(newDays)
+                                        }
+                                    },
+                                ),
+                            ) {
+                                Text(L10n.t("1 día", "1 day")).tag(1)
+                                Text(L10n.t("2 días", "2 days")).tag(2)
+                                Text(L10n.t("7 días", "7 days")).tag(7)
+                                Text(L10n.t("15 días", "15 days")).tag(15)
+                                Text(L10n.t("30 días", "30 days")).tag(30)
+                                Text(L10n.t("60 días", "60 days")).tag(60)
+                                Text(L10n.t("90 días", "90 days")).tag(90)
+                            }
+                            .disabled(engine.isUpdatingRetention)
+                            if engine.isUpdatingRetention {
+                                ProgressView()
+                                    .controlSize(.small)
+                            }
+                        }
+                    }
                 } header: {
                     Text(L10n.t("Respaldo y calidad", "Backup & Quality"))
                 } footer: {
                     Text(
                         L10n.t(
-                            "Conserva calidad original sin compresión. Al activar liberar espacio, iOS te pedirá confirmar con un toque al terminar el respaldo (los archivos quedan 30 días en Eliminado recientemente).",
-                            "Preserves original uncompressed quality. When freeing up space is enabled, iOS will ask you to confirm with one tap after backup finishes (files remain in Recently Deleted for 30 days).",
+                            "Conserva calidad original sin compresión. Puedes elegir desde aquí cuántos días se guardan las copias en tu receptor antes de limpiarse automáticamente.",
+                            "Preserves original uncompressed quality. You can choose right here how many days copies stay on your receiver before auto-cleanup.",
                         ),
                     )
                 }

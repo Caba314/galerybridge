@@ -152,6 +152,12 @@ class SenderStateStore private constructor(context: Context) {
             if (value > 0L) prefs.edit().putLong("last_monthly_limit_bytes", value).apply()
         }
 
+    var lastReceiverRetentionDays: Int
+        get() = prefs.getInt("last_receiver_retention_days", 2).coerceIn(1, 90)
+        set(value) {
+            prefs.edit().putInt("last_receiver_retention_days", value.coerceIn(1, 90)).apply()
+        }
+
     fun loadCredentials(): PairingCredentials? {
         val raw = decryptStoredCredentials() ?: run {
             val legacy = prefs.getString(KEY_CREDENTIALS_LEGACY, null)

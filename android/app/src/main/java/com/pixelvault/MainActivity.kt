@@ -2648,6 +2648,99 @@ class MainActivity : Activity() {
 
         val creds = senderStore.loadCredentials()
         if (creds != null) {
+            container.addView(OledGlassUi.sectionHeader(this, L10n.t("Almacenamiento en el receptor", "Receiver storage")))
+            val retCard = OledGlassUi.glassCard(this)
+            val currentDays = senderStore.lastReceiverRetentionDays
+            val daysLabel = if (currentDays == 1) L10n.t("1 día", "1 day") else L10n.t("$currentDays días", "$currentDays days")
+            retCard.addView(OledGlassUi.bodyText(
+                this,
+                L10n.t(
+                    "Las copias locales en tu receptor se limpian automáticamente tras $daysLabel. Puedes cambiarlo desde aquí:",
+                    "Local copies on your receiver auto-clean after $daysLabel. Change it remotely right here:",
+                ),
+                OledGlassUi.TEXT_SECONDARY,
+                13f,
+            ))
+            val presetsRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { topMargin = OledGlassUi.dp(this@MainActivity, 10) }
+            }
+            for (days in listOf(1, 2, 7, 15, 30)) {
+                val selected = currentDays == days
+                val pill = TextView(this).apply {
+                    text = "${days}d"
+                    gravity = Gravity.CENTER
+                    textSize = 13f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(if (selected) OledGlassUi.ACCENT_CYAN else OledGlassUi.TEXT_SECONDARY)
+                    background = OledGlassUi.roundedBox(
+                        this@MainActivity,
+                        if (selected) OledGlassUi.SURFACE_TINT_CYAN else OledGlassUi.BG_PURE_BLACK,
+                        if (selected) OledGlassUi.BORDER_CYAN else OledGlassUi.BORDER_SUBTLE,
+                        99,
+                        1,
+                    )
+                    val vPad = OledGlassUi.dp(this@MainActivity, 8)
+                    setPadding(0, vPad, 0, vPad)
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        marginEnd = if (days == 30) 0 else OledGlassUi.dp(this@MainActivity, 6)
+                    }
+                    setOnClickListener {
+                        Thread {
+                            val lanHost = creds.lanHost.orEmpty()
+                            val directHost = lanHost.ifBlank { creds.remoteHost }
+                            val directPort = if (lanHost.isNotBlank()) (creds.lanPort ?: 8443) else creds.remotePort
+                            val relayUrl = creds.relayBaseUrl?.takeIf { it.isNotBlank() }
+                            val updated = runCatching {
+                                PixelTlsClient.updateRetentionDays(
+                                    host = directHost.ifBlank { "127.0.0.1" },
+                                    port = directPort,
+                                    expectedFingerprintHex = creds.tlsFingerprintHex,
+                                    accessToken = creds.accessToken,
+                                    days = days,
+                                    relayBaseUrl = if (directHost.isBlank()) relayUrl else null,
+                                    pixelId = creds.pixelId,
+                                )
+                            }.recoverCatching { err ->
+                                val rUrl = relayUrl ?: throw err
+                                PixelTlsClient.updateRetentionDays(
+                                    host = "127.0.0.1",
+                                    port = 8443,
+                                    expectedFingerprintHex = creds.tlsFingerprintHex,
+                                    accessToken = creds.accessToken,
+                                    days = days,
+                                    relayBaseUrl = rUrl,
+                                    pixelId = creds.pixelId,
+                                )
+                            }.getOrNull()
+                            runOnUiThread {
+                                if (updated != null) {
+                                    senderStore.lastReceiverRetentionDays = updated
+                                    android.widget.Toast.makeText(
+                                        this@MainActivity,
+                                        L10n.t("Receptor actualizado a $updated días.", "Receiver updated to $updated days."),
+                                        android.widget.Toast.LENGTH_SHORT,
+                                    ).show()
+                                    renderActiveScreen()
+                                } else {
+                                    android.widget.Toast.makeText(
+                                        this@MainActivity,
+                                        L10n.t("No se pudo conectar con el receptor.", "Could not reach the receiver."),
+                                        android.widget.Toast.LENGTH_SHORT,
+                                    ).show()
+                                }
+                            }
+                        }.start()
+                    }
+                }
+                presetsRow.addView(pill)
+            }
+            retCard.addView(presetsRow)
+            container.addView(retCard)
+
             container.addView(OledGlassUi.sectionHeader(this, L10n.t("Receptor vinculado y red", "Paired receiver & network")))
             val netCard = OledGlassUi.glassCard(this)
             netCard.addView(OledGlassUi.bodyText(
