@@ -137,7 +137,7 @@ struct HomeTabView: View {
     private var pixelConnectionCard: some View {
         if let creds = engine.credentials {
             let route = connectivityBadge
-            let pixelTitle = creds.pixelAlias?.isEmpty == false ? creds.pixelAlias! : L10n.t("Dispositivo Pixel", "Pixel Device")
+            let pixelTitle = creds.pixelAlias?.isEmpty == false ? creds.pixelAlias! : L10n.t("Dispositivo receptor", "Receiver device")
             let isReachable = engine.activeEndpoint != nil || engine.isSyncing
             let dotColor: Color = isReachable ? .green : (engine.isCheckingConnection ? .blue : .secondary)
 
@@ -230,7 +230,7 @@ struct HomeTabView: View {
                 Button {
                     onOpenPairing()
                 } label: {
-                    Text(L10n.t("Vincular dispositivo Pixel", "Pair Pixel device"))
+                    Text(L10n.t("Vincular dispositivo receptor", "Pair receiver device"))
                         .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 4)

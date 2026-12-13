@@ -135,10 +135,10 @@ struct SettingsTabView: View {
                     NavigationLink {
                         TlsSecurityView(engine: engine)
                     } label: {
-                        LabeledContent(L10n.t("Certificados y seguridad TLS", "Certificates & TLS security")) {
+                        LabeledContent(L10n.t("Seguridad y cifrado", "Security & encryption")) {
                             Text(
                                 engine.credentials != nil
-                                    ? L10n.t("SHA-256 fijado", "SHA-256 pinned")
+                                    ? L10n.t("Protegido", "Protected")
                                     : L10n.t("Sin configurar", "Not configured"),
                             )
                             .foregroundStyle(engine.credentials != nil ? Color.green : Color.secondary)
@@ -741,8 +741,8 @@ private struct LinkedDevicesView: View {
                 } footer: {
                     Text(
                         L10n.t(
-                            "Al desvincular se borran las credenciales de Keychain. Los respaldos ya guardados en el receptor se mantienen intactos.",
-                            "Unpairing removes credentials from Keychain. Backups already saved on your receiver remain intact.",
+                            "Al desvincular se borra la conexión guardada en este dispositivo. Los respaldos ya guardados en el receptor se mantienen intactos.",
+                            "Unpairing removes the saved connection on this device. Backups already saved on your receiver remain intact.",
                         ),
                     )
                 }

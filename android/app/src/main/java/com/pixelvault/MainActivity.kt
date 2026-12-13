@@ -1720,7 +1720,7 @@ class MainActivity : Activity() {
                 bottomMargin = OledGlassUi.dp(this@MainActivity, 14)
             }
         }
-        metricsRow.addView(OledGlassUi.metricTile(this, L10n.t("En Pixel", "On Pixel"), snap.storedOnPixelCount.toString(), OledGlassUi.ACCENT_CYAN).first)
+        metricsRow.addView(OledGlassUi.metricTile(this, L10n.t("En receptor", "On receiver"), snap.storedOnPixelCount.toString(), OledGlassUi.ACCENT_CYAN).first)
         metricsRow.addView(OledGlassUi.metricTile(this, "Total", snap.completedCount.toString(), OledGlassUi.ACCENT_GREEN).first)
         metricsRow.addView(OledGlassUi.metricTile(this, L10n.t("Equipos", "Devices"), snap.pairedDevices.size.toString(), OledGlassUi.TEXT_PRIMARY).first)
         container.addView(metricsRow)
@@ -1848,7 +1848,7 @@ class MainActivity : Activity() {
                 bottomMargin = OledGlassUi.dp(this@MainActivity, 14)
             }
         }
-        metricsRow.addView(OledGlassUi.metricTile(this, L10n.t("En Pixel", "On Pixel"), snap.storedOnPixelCount.toString(), OledGlassUi.ACCENT_CYAN).first)
+        metricsRow.addView(OledGlassUi.metricTile(this, L10n.t("En receptor", "On receiver"), snap.storedOnPixelCount.toString(), OledGlassUi.ACCENT_CYAN).first)
         metricsRow.addView(OledGlassUi.metricTile(this, L10n.t("Recibiendo", "Receiving"), snap.receivingCount.toString(), OledGlassUi.ACCENT_ORANGE).first)
         metricsRow.addView(OledGlassUi.metricTile(this, L10n.t("Liberados", "Freed"), snap.purgedCount.toString(), OledGlassUi.TEXT_SECONDARY).first)
         container.addView(metricsRow)
@@ -1896,7 +1896,7 @@ class MainActivity : Activity() {
                 }
                 val stateLabel = when (t.state.wireValue) {
                     "receiving" -> L10n.t("Recibiendo", "Receiving")
-                    "awaiting_google_photos", "hash_verified", "visible_in_media_store" -> L10n.t("En Pixel", "On Pixel")
+                    "awaiting_google_photos", "hash_verified", "visible_in_media_store" -> L10n.t("En receptor", "On receiver")
                     "purged_from_pixel" -> L10n.t("Liberado", "Freed")
                     "failed" -> "Error"
                     else -> t.state.wireValue
