@@ -76,6 +76,9 @@ func NewServer(cfg Config) *Server {
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("X-Frame-Options", "DENY")
+	w.Header().Set("Referrer-Policy", "no-referrer")
 	s.mux.ServeHTTP(w, r)
 }
 
@@ -282,6 +285,14 @@ func (s *Server) handleRelayProxy(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.ContentLength > s.cfg.MaxBodyBytes {
 		writeJSONError(w, http.StatusRequestEntityTooLarge, "payload_too_large")
+		return
+	}
+
+	if r.Method == http.MethodPut &&
+		strings.HasPrefix(targetPath, "/v1/transfers/") &&
+		strings.Contains(targetPath, "/chunks/") &&
+		strings.TrimSpace(r.Header.Get("X-PixelVault-E2EE")) != "1" {
+		writeJSONError(w, http.StatusBadRequest, "e2ee_required_for_relay")
 		return
 	}
 

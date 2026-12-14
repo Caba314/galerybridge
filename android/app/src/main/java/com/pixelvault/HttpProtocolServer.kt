@@ -268,6 +268,7 @@ class HttpProtocolServer(
                 output = output,
                 allowKeepAlive = false,
                 isTailscale = false,
+                isRelayed = true,
             )
         } catch (e: PayloadTooLargeException) {
             runCatching {
@@ -293,6 +294,7 @@ class HttpProtocolServer(
         output: OutputStream,
         allowKeepAlive: Boolean,
         isTailscale: Boolean = false,
+        isRelayed: Boolean = false,
     ): Boolean {
         if (req.method == "GET" && req.path == "/v1/health") {
             val drained = drainExact(bodyStream, MAX_JSON_BODY_BYTES)
@@ -380,6 +382,12 @@ class HttpProtocolServer(
                     } else {
                         val autoComplete = req.headers["x-pixelvault-complete"]?.trim() == "1"
                         val isEncrypted = req.headers["x-pixelvault-e2ee"]?.trim() == "1"
+                        val relayedRequest = isRelayed || req.headers["x-pixelvault-relayed"]?.trim() == "1"
+                        if (relayedRequest && !isEncrypted) {
+                            drainQuietly(bodyStream, PixelVaultStore.MAX_CHUNK_BYTES.toLong() + 64L)
+                            writeJson(output, 400, JSONObject().put("error", "e2ee_required_for_relay"))
+                            return false
+                        }
                         handlePutChunk(
                             deviceId = deviceId,
                             e2eeKeyHex = auth.e2eeKeyHex,
