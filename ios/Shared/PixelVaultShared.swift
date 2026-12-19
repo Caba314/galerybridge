@@ -200,7 +200,9 @@ public final class BackupTriggerBridge {
     public static let shared = BackupTriggerBridge()
 
     private var pendingWidgetTrigger = false
+    private var pendingSilentTrigger = false
     private var handler: (@MainActor () async -> Void)?
+    private var backgroundHandler: (@MainActor () async -> Void)?
 
     private init() {}
 
@@ -216,11 +218,30 @@ public final class BackupTriggerBridge {
         }
     }
 
+    public func requestSilentBackgroundBackup() async {
+        if let backgroundHandler {
+            pendingSilentTrigger = false
+            await backgroundHandler()
+        } else {
+            pendingSilentTrigger = true
+        }
+    }
+
     public func registerHandler(_ handler: @escaping @MainActor () async -> Void) {
         self.handler = handler
         if pendingWidgetTrigger {
             pendingWidgetTrigger = false
             _ = WidgetSnapshotStore.consumePendingWidgetTrigger()
+            Task { @MainActor in
+                await handler()
+            }
+        }
+    }
+
+    public func registerBackgroundHandler(_ handler: @escaping @MainActor () async -> Void) {
+        self.backgroundHandler = handler
+        if pendingSilentTrigger {
+            pendingSilentTrigger = false
             Task { @MainActor in
                 await handler()
             }
@@ -242,6 +263,21 @@ public struct SendToGooglePhotosIntent: AppIntent {
         await MainActor.run {
             BackupTriggerBridge.shared.requestBackup()
         }
+        return .result()
+    }
+}
+
+public struct SilentBackgroundBackupIntent: LiveActivityIntent {
+    public static var title: LocalizedStringResource = "Respaldar en segundo plano"
+    public static var description = IntentDescription(
+        "Inicia la subida de fotos y videos en segundo plano sin abrir la aplicación (Plan Pro)."
+    )
+    public static var openAppWhenRun: Bool = false
+
+    public init() {}
+
+    public func perform() async throws -> some IntentResult {
+        await BackupTriggerBridge.shared.requestSilentBackgroundBackup()
         return .result()
     }
 }

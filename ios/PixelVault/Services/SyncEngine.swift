@@ -576,6 +576,124 @@ final class SyncEngine: ObservableObject {
         isSyncing = isForegroundSyncActive || !BackgroundTransferCoordinator.shared.activeAssetIds().isEmpty
     }
 
+    func triggerSilentBackgroundBackupFromWidget() async {
+        guard !isHandlingWidgetTrigger else { return }
+        isHandlingWidgetTrigger = true
+        defer { isHandlingWidgetTrigger = false }
+
+        credentials = KeychainStore.load()
+        authorizationStatus = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+
+        guard let creds = credentials else {
+            WidgetSnapshotStore.save(
+                WidgetSyncSnapshot(
+                    pendingCount: 0,
+                    completedCount: completedCount,
+                    lastFilename: nil,
+                    isSyncing: false,
+                    statusText: L10n.t("Abre GaleryBridge para vincular tu receptor", "Open GaleryBridge to pair your receiver"),
+                )
+            )
+            WidgetCenter.shared.reloadAllTimelines()
+            return
+        }
+
+        guard creds.isProPlanActive else {
+            WidgetSnapshotStore.save(
+                WidgetSyncSnapshot(
+                    pendingCount: pendingCount,
+                    completedCount: completedCount,
+                    lastFilename: nil,
+                    isSyncing: false,
+                    statusText: L10n.t("Plan Gratis: toca el widget para abrir la app", "Free Plan: tap widget to open the app"),
+                )
+            )
+            WidgetCenter.shared.reloadAllTimelines()
+            return
+        }
+
+        guard authorizationStatus == .authorized || authorizationStatus == .limited else {
+            WidgetSnapshotStore.save(
+                WidgetSyncSnapshot(
+                    pendingCount: 0,
+                    completedCount: completedCount,
+                    lastFilename: nil,
+                    isSyncing: false,
+                    statusText: L10n.t("Concede acceso a Fotos en la app", "Grant Photos access in the app"),
+                )
+            )
+            WidgetCenter.shared.reloadAllTimelines()
+            return
+        }
+
+        if isSyncing || !BackgroundTransferCoordinator.shared.activeAssetIds().isEmpty {
+            publishWidgetSnapshot(forceTimelineReload: true)
+            return
+        }
+
+        WidgetSnapshotStore.save(
+            WidgetSyncSnapshot(
+                pendingCount: pendingCount,
+                completedCount: completedCount,
+                lastFilename: nil,
+                isSyncing: true,
+                statusText: L10n.t("Subiendo en segundo plano...", "Uploading in background..."),
+            )
+        )
+        WidgetCenter.shared.reloadAllTimelines()
+
+        await scanPhotoLibrary()
+        let tlsSession = PinnedTlsSession(
+            expectedFingerprintHex: creds.tlsFingerprintHex,
+            allowsCellularAccess: allowCellularSync,
+        )
+        defer { tlsSession.invalidate() }
+
+        let resolution = await resolveHealthyEndpoint(
+            credentials: creds,
+            tlsSession: tlsSession,
+            allowBonjourWait: false,
+        )
+        guard let endpoint = resolution.endpoint else {
+            WidgetSnapshotStore.save(
+                WidgetSyncSnapshot(
+                    pendingCount: pendingCount,
+                    completedCount: completedCount,
+                    lastFilename: nil,
+                    isSyncing: false,
+                    statusText: L10n.t("Receptor no disponible ahora", "Receiver unreachable right now"),
+                )
+            )
+            WidgetCenter.shared.reloadAllTimelines()
+            scheduleBackgroundProcessingIfNeeded()
+            return
+        }
+
+        activeEndpoint = endpoint
+        currentSyncRouteLabel = endpoint.routeKind.rawValue
+        let activeJobs = await BackgroundTransferCoordinator.shared.reconcileAndResumeIfNeeded(
+            endpointHost: endpoint.host,
+            endpointPort: endpoint.port,
+            routeLabel: endpoint.routeKind.rawValue,
+            allowsCellular: allowCellularSync,
+            relayBaseUrl: endpoint.relayBaseUrl,
+            pixelId: endpoint.pixelId ?? creds.pixelId,
+        )
+        await prepareAndEnqueueNextBackgroundBatch(
+            endpoint: endpoint,
+            credentials: creds,
+            urlSession: tlsSession.session,
+            budgetSeconds: 20,
+            ignoreRemainingGraceCheck: true,
+            existingActiveJobs: activeJobs,
+        )
+        await inventoryStore.flush()
+        items = await inventoryStore.allItems()
+        updateSyncingIndicator()
+        publishWidgetSnapshot(forceTimelineReload: true)
+        scheduleBackgroundProcessingIfNeeded()
+    }
+
     func triggerBackupFromWidget() async {
         guard !isHandlingWidgetTrigger else { return }
         isHandlingWidgetTrigger = true
@@ -1487,8 +1605,11 @@ final class SyncEngine: ObservableObject {
 
         statusMessage = "Conectado vía \(endpoint.routeKind.rawValue). Enviando \(queue.count) elementos..."
 
-        let maxConcurrentAssets = isConstrainedPerformanceMode ? 1 : 2
+        let maxConcurrentAssets = isConstrainedPerformanceMode
+            ? 1
+            : (endpoint.routeKind == .lan ? 3 : 2)
         let urlSession = tlsSession.session
+        var currentEndpoint = endpoint
         var completedCount = 0
 
         if let first = queue.first {
@@ -1510,10 +1631,11 @@ final class SyncEngine: ObservableObject {
                 let item = queue[nextIndex]
                 nextIndex += 1
                 activeItems.append(item)
+                let targetEndpoint = currentEndpoint
                 group.addTask { @MainActor in
                     let outcome = await self.uploadSingleAsset(
                         item,
-                        endpoint: endpoint,
+                        endpoint: targetEndpoint,
                         credentials: initialCreds,
                         urlSession: urlSession,
                     )
@@ -1549,6 +1671,25 @@ final class SyncEngine: ObservableObject {
                     continue
                 }
 
+                // Auto-promote from Relay/Tailscale back to faster Local Wi-Fi when the receiver reappears on LAN.
+                if currentEndpoint.routeKind != .lan,
+                   isOnLocalInterface,
+                   let lanMatch = discovery.discoveredPixels.first(where: { $0.pixelId == initialCreds.pixelId }),
+                   let healthURL = makeURL(for: lanMatch, path: "/v1/health") {
+                    if let health: HealthResponse = try? await performJSONRequest(
+                        session: urlSession,
+                        url: healthURL,
+                        method: "GET",
+                        body: Optional<PairRequest>.none,
+                        token: nil,
+                        timeoutInterval: 2.0,
+                    ), health.pixelId == initialCreds.pixelId {
+                        currentEndpoint = lanMatch
+                        activeEndpoint = lanMatch
+                        currentSyncRouteLabel = lanMatch.routeKind.rawValue
+                    }
+                }
+
                 if nextIndex < queue.count {
                     let nextItem = queue[nextIndex]
                     nextIndex += 1
@@ -1561,10 +1702,11 @@ final class SyncEngine: ObservableObject {
                         totalChunks: max(displayItem.totalChunks, 1),
                         force: true
                     )
+                    let targetEndpoint = currentEndpoint
                     group.addTask { @MainActor in
                         let outcome = await self.uploadSingleAsset(
                             nextItem,
-                            endpoint: endpoint,
+                            endpoint: targetEndpoint,
                             credentials: initialCreds,
                             urlSession: urlSession,
                         )
@@ -1827,7 +1969,14 @@ final class SyncEngine: ObservableObject {
         if isConstrainedPerformanceMode {
             return routeKind == .lan ? (4 * 1024 * 1024) : (2 * 1024 * 1024)
         }
-        return routeKind == .lan ? (8 * 1024 * 1024) : (4 * 1024 * 1024)
+        switch routeKind {
+        case .lan:
+            return 16 * 1024 * 1024
+        case .remote, .manual:
+            return 8 * 1024 * 1024
+        case .relay:
+            return 4 * 1024 * 1024
+        }
     }
 
     private func refreshItemInMemory(_ updated: InventoryItem, force: Bool = false) {
@@ -2139,7 +2288,14 @@ final class SyncEngine: ObservableObject {
                     let reader = try LockedChunkReader(fileURL: preparedStagingURL)
                     defer { reader.close() }
 
-                    let maxParallelChunks = (endpoint.routeKind == .lan && !isConstrainedPerformanceMode) ? 2 : 1
+                    let maxParallelChunks: Int
+                    if isConstrainedPerformanceMode {
+                        maxParallelChunks = 1
+                    } else if endpoint.routeKind == .lan {
+                        maxParallelChunks = 3
+                    } else {
+                        maxParallelChunks = 2
+                    }
                     let accessToken = credentials.accessToken
                     let transferIdForCrypto = beginResp.transferId
                     let e2eeKeyForRelay: String? = (endpoint.routeKind == .relay) ? credentials.e2eeKeyHex : nil
@@ -3039,6 +3195,16 @@ final class SyncEngine: ObservableObject {
 
         let options = PHAssetResourceRequestOptions()
         options.isNetworkAccessAllowed = true
+        options.progressHandler = { [weak self] progress in
+            guard progress > 0.01 && progress < 0.99 else { return }
+            let pct = Int((progress * 100.0).rounded())
+            Task { @MainActor [weak self] in
+                self?.statusMessage = L10n.t(
+                    "Descargando original de iCloud (\(pct)%)...",
+                    "Downloading original from iCloud (\(pct)%)...",
+                )
+            }
+        }
 
         final class ExportRequestBox: @unchecked Sendable {
             private let lock = NSLock()

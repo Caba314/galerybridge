@@ -31,6 +31,9 @@ final class PixelVaultAppDelegate: NSObject, UIApplicationDelegate {
         _ = SyncEngine.shared
         _ = BackgroundTransferCoordinator.shared
         BackgroundTaskRegistrar.registerIfNeeded()
+        BackupTriggerBridge.shared.registerBackgroundHandler {
+            await SyncEngine.shared.triggerSilentBackgroundBackupFromWidget()
+        }
         return true
     }
 

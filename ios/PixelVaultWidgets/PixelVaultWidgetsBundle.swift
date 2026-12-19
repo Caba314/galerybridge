@@ -234,7 +234,7 @@ private struct PixelVaultQuickBackupWidgetView: View {
             }
         }
 
-        Button(intent: SendToGooglePhotosIntent()) {
+        Button(intent: SilentBackgroundBackupIntent()) {
             labelContent
         }
         .buttonStyle(.plain)
