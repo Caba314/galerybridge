@@ -566,25 +566,6 @@ class HttpProtocolServer(
             return false
         }
 
-        if (!isTailscale && MonthlyTransferQuota.wouldExceed(context, byteCount)) {
-            writeJson(
-                output,
-                429,
-                JSONObject()
-                    .put("error", "monthly_quota_exceeded")
-                    .put("usedBytes", MonthlyTransferQuota.usedBytes(context))
-                    .put("limitBytes", MonthlyTransferQuota.MONTHLY_LIMIT_BYTES)
-                    .put(
-                        "message",
-                        L10n.t(
-                            "Límite mensual de 45 GB alcanzado. Conecta por Tailscale para expandir el límite mensual.",
-                            "Monthly 45 GB limit reached. Connect via Tailscale to expand your monthly limit.",
-                        ),
-                    ),
-            )
-            return false
-        }
-
         val begin = try {
             store.beginTransfer(
                 deviceIdRaw = deviceId,
@@ -603,6 +584,28 @@ class HttpProtocolServer(
         } catch (e: IllegalArgumentException) {
             writeJson(output, 400, JSONObject().put("error", e.message ?: "Invalid transfer metadata"))
             return false
+        }
+
+        if (!begin.alreadyReceived && !isTailscale) {
+            val remainingBytes = store.computeRemainingBytes(begin)
+            if (remainingBytes > 0L && MonthlyTransferQuota.wouldExceed(context, remainingBytes)) {
+                writeJson(
+                    output,
+                    429,
+                    JSONObject()
+                        .put("error", "monthly_quota_exceeded")
+                        .put("usedBytes", MonthlyTransferQuota.usedBytes(context))
+                        .put("limitBytes", MonthlyTransferQuota.MONTHLY_LIMIT_BYTES)
+                        .put(
+                            "message",
+                            L10n.t(
+                                "Límite mensual de 45 GB alcanzado. Conecta por Tailscale para expandir el límite mensual.",
+                                "Monthly 45 GB limit reached. Connect via Tailscale to expand your monthly limit.",
+                            ),
+                        ),
+                )
+                return false
+            }
         }
 
         val receivedArray = JSONArray()
@@ -687,9 +690,8 @@ class HttpProtocolServer(
 
         return when (val result = store.saveChunk(transferId, index, effectiveStream, effectiveLength)) {
             is PixelVaultStore.ChunkSaveResult.Accepted -> {
-                if (!isTailscale) {
-                    val charged = effectiveLength ?: existing?.chunkBytes?.toLong() ?: 0L
-                    MonthlyTransferQuota.addBytes(context, charged)
+                if (!isTailscale && result.newlyWritten && result.bytesWritten > 0L) {
+                    MonthlyTransferQuota.addBytes(context, result.bytesWritten)
                 }
                 if (autoComplete) {
                     handleCompleteTransfer(
@@ -982,6 +984,7 @@ class HttpProtocolServer(
             409 -> "Conflict"
             413 -> "Payload Too Large"
             422 -> "Unprocessable Entity"
+            429 -> "Too Many Requests"
             507 -> "Insufficient Storage"
             else -> "Internal Server Error"
         }

@@ -26,6 +26,15 @@
       ],
       "versions": [
         {
+          "version": "1.3.6",
+          "buildVersion": "27",
+          "date": "2026-12-19",
+          "localizedDescription": "Comprehensive reliability & bug-fix release: fixed Pro license tunnel binding, HTTP 429 quota pause handling, multi-chunk background video recovery, silent widget cold-launch race & Free-plan tap behavior, Android 12-15 widget FGS safety, and async Relay quota persistence.",
+          "downloadURL": "https://github.com/Caba314/galerybridge/releases/download/v1.3.6/GaleryBridge-v1.3.6.ipa",
+          "size": 6623309,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.3.5",
           "buildVersion": "26",
           "date": "2026-12-18",

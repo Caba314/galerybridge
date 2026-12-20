@@ -115,6 +115,7 @@ class SenderService : Service() {
         store.updateLiveStatus {
             it.copy(isSyncing = false, currentFile = null, statusText = L10n.t("Sincronización detenida", "Sync stopped"))
         }
+        runCatching { GaleryBridgeWidgetProvider.refreshAll(this) }
         stopSelf(startId)
     }
 
@@ -132,6 +133,7 @@ class SenderService : Service() {
         store.updateLiveStatus {
             it.copy(isSyncing = false, currentFile = null, statusText = L10n.t("Sincronización detenida", "Sync stopped"))
         }
+        runCatching { GaleryBridgeWidgetProvider.refreshAll(this) }
         syncExecutor.shutdownNow()
         super.onDestroy()
     }
@@ -267,6 +269,7 @@ class SenderService : Service() {
         SUCCESS,
         ITEM_ERROR,
         NETWORK_ERROR,
+        QUOTA_EXCEEDED,
     }
 
     private fun runSyncCycle(initialCreds: PairingCredentials, manualTrigger: Boolean) {
@@ -278,6 +281,7 @@ class SenderService : Service() {
                 lastError = null,
             )
         }
+        runCatching { GaleryBridgeWidgetProvider.refreshAll(this) }
 
         try {
             val pending = queryPendingMedia()
@@ -339,6 +343,7 @@ class SenderService : Service() {
             var remaining = pending.size
             var consecutiveFailures = 0
             var pausedForWifi = false
+            var quotaExceeded = false
             val skippedInCycle = HashSet<String>()
             for (item in pending) {
                 if (isDestroyed || Thread.currentThread().isInterrupted) break
@@ -380,6 +385,10 @@ class SenderService : Service() {
                     UploadOutcome.NETWORK_ERROR -> {
                         break
                     }
+                    UploadOutcome.QUOTA_EXCEEDED -> {
+                        quotaExceeded = true
+                        break
+                    }
                 }
             }
 
@@ -394,6 +403,23 @@ class SenderService : Service() {
                 return
             }
             val finalPending = queryPendingMedia().size
+            if (quotaExceeded) {
+                val quotaMsg = L10n.t(
+                    "Límite mensual de 45 GB alcanzado. Conecta por Tailscale para expandir el límite.",
+                    "Monthly 45 GB limit reached. Connect via Tailscale to expand your limit.",
+                )
+                store.updateLiveStatus {
+                    it.copy(
+                        isSyncing = false,
+                        pendingCount = finalPending,
+                        currentFile = null,
+                        statusText = quotaMsg,
+                        lastError = quotaMsg,
+                    )
+                }
+                updateNotification(quotaMsg)
+                return
+            }
             if (pausedForWifi) {
                 store.updateLiveStatus {
                     it.copy(
@@ -438,6 +464,7 @@ class SenderService : Service() {
             )
         } finally {
             store.updateLiveStatus { it.copy(isSyncing = false, currentFile = null) }
+            runCatching { GaleryBridgeWidgetProvider.refreshAll(this) }
         }
     }
 
@@ -641,6 +668,20 @@ class SenderService : Service() {
             store.markMediaCompleted(item.assetKey, sha256, item.filename, item.size)
             UploadOutcome.SUCCESS
         } catch (e: Exception) {
+            val rawMsg = e.message.orEmpty()
+            if (rawMsg.contains("HTTP 429") || rawMsg.contains("monthly_quota_exceeded")) {
+                val quotaMsg = L10n.t(
+                    "Límite mensual de 45 GB alcanzado. Conecta por Tailscale para expandir el límite.",
+                    "Monthly 45 GB limit reached. Connect via Tailscale to expand your limit.",
+                )
+                store.updateLiveStatus {
+                    it.copy(
+                        lastError = quotaMsg,
+                        statusText = quotaMsg,
+                    )
+                }
+                return UploadOutcome.QUOTA_EXCEEDED
+            }
             store.updateLiveStatus {
                 it.copy(
                     lastError = "${item.filename}: ${e.message ?: L10n.t("Error de red", "Network error")}",
@@ -713,6 +754,9 @@ class SenderService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             cols.add(MediaStore.MediaColumns.RELATIVE_PATH)
             cols.add(MediaStore.MediaColumns.IS_PENDING)
+        } else {
+            @Suppress("DEPRECATION")
+            cols.add(MediaStore.MediaColumns.DATA)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             cols.add(MediaStore.MediaColumns.IS_TRASHED)
@@ -734,6 +778,10 @@ class SenderService : Service() {
             val relIdx = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 cursor.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH)
             } else -1
+            val dataIdx = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                @Suppress("DEPRECATION")
+                cursor.getColumnIndex(MediaStore.MediaColumns.DATA)
+            } else -1
             val pendIdx = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 cursor.getColumnIndex(MediaStore.MediaColumns.IS_PENDING)
             } else -1
@@ -744,7 +792,11 @@ class SenderService : Service() {
             while (cursor.moveToNext()) {
                 if (pendIdx >= 0 && cursor.getInt(pendIdx) != 0) continue
                 if (trashIdx >= 0 && cursor.getInt(trashIdx) != 0) continue
-                val relPath = if (relIdx >= 0) cursor.getString(relIdx).orEmpty() else ""
+                val relPath = when {
+                    relIdx >= 0 -> cursor.getString(relIdx).orEmpty()
+                    dataIdx >= 0 -> cursor.getString(dataIdx).orEmpty()
+                    else -> ""
+                }
                 if (relPath.contains("GaleryBridge", ignoreCase = true)) continue
 
                 val id = cursor.getLong(idIdx)
@@ -911,19 +963,25 @@ class SenderService : Service() {
         private const val NOTIFICATION_ID = 2001
         private const val WATCHDOG_INTERVAL_MS = 15 * 60 * 1000L
 
-        fun start(context: Context, action: String? = null) {
+        fun start(context: Context, action: String? = null): Boolean {
             val intent = Intent(context, SenderService::class.java).apply {
                 if (action != null) this.action = action
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
+            return try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(intent)
+                } else {
+                    context.startService(intent)
+                }
+                true
+            } catch (e: Exception) {
+                Log.w(TAG, "Unable to start SenderService (${e.javaClass.simpleName}): ${e.message}")
+                false
             }
         }
 
-        fun syncNow(context: Context) {
-            start(context, ACTION_SYNC_NOW)
+        fun syncNow(context: Context): Boolean {
+            return start(context, ACTION_SYNC_NOW)
         }
 
         fun stop(context: Context) {

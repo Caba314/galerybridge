@@ -1,11 +1,14 @@
 package com.pixelvault
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
+import android.provider.Settings
 import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.LoadAdError
 import com.google.android.gms.ads.MobileAds
 import com.google.android.gms.ads.appopen.AppOpenAd
+import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -14,7 +17,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Security & policy compliance:
  * - Pro status requires BOTH a non-blank Relay token AND server-side verification (`pro_verified`),
  *   which is set only on HTTP 200 from `/v1/license/status` or WebSocket 101 from `/v1/tunnel/register`,
- *   and cleared immediately on HTTP 401 Unauthorized.
+ *   and cleared immediately on HTTP 401/403 Unauthorized/Forbidden.
  * - Free users cannot use 24/7 background WakeLocks, boot auto-start, or Relay E2EE tunnels;
  *   both devices must remain awake and open on local Wi-Fi during backups.
  * - App Open Ads run ONLY for Free users, at most once every 30 minutes, NEVER on app exit.
@@ -30,6 +33,15 @@ object AdGateController {
 
     private val sdkInitialized = AtomicBoolean(false)
     private val isLoading = AtomicBoolean(false)
+
+    @SuppressLint("HardwareIds")
+    fun persistentDeviceFingerprint(context: Context, fallbackId: String): String {
+        val raw = runCatching {
+            Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID)
+        }.getOrNull().orEmpty().ifBlank { fallbackId }
+        val digest = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray(Charsets.UTF_8))
+        return "and-" + digest.take(12).joinToString("") { "%02x".format(it) }
+    }
 
     fun setProVerified(context: Context, token: String, verified: Boolean) {
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

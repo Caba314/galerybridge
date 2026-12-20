@@ -649,6 +649,19 @@ final class BackgroundTransferCoordinator: NSObject, URLSessionDataDelegate, @un
                 return nil
             }
 
+            if httpStatus == 429 {
+                jobsByAssetId.removeValue(forKey: descriptor.assetId)
+                Self.removeFileQuietly(atPath: job.stagingFilePath)
+                cleanupChunkFilesLocked(forTransferId: job.transferId)
+                persistJobsLocked()
+                return .jobFailed(
+                    assetId: job.assetId,
+                    filename: job.filename,
+                    errorMessage: "Límite mensual de 45 GB alcanzado. Conecta por Tailscale para expandir el límite.",
+                    needsEndpointRefresh: false,
+                )
+            }
+
             if let nsErr = error as NSError?, nsErr.domain == NSURLErrorDomain, nsErr.code == NSURLErrorCancelled {
                 // Cancelled explicitly (e.g. pause or route handoff) — don't treat as failure.
                 jobsByAssetId[descriptor.assetId] = job
@@ -690,7 +703,7 @@ final class BackgroundTransferCoordinator: NSObject, URLSessionDataDelegate, @un
                 )
             }
 
-            if let idx = descriptor.chunkIndex, job.enqueuedChunks.count < Self.maxConcurrentChunkTasksPerJob {
+            if let idx = descriptor.chunkIndex, job.enqueuedChunks.count < Self.maxRollingChunksPerJob {
                 _ = enqueueChunkLocked(&job, chunkIndex: idx)
             }
             jobsByAssetId[descriptor.assetId] = job

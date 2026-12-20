@@ -71,6 +71,7 @@ class SenderStateStore private constructor(context: Context) {
         }
     }
 
+    private val appContext = context.applicationContext
     private val prefs = context.getSharedPreferences("pixelvault_sender_prefs", Context.MODE_PRIVATE)
     private val dbHelper = SenderDbHelper(context)
     private val dbLock = Any()
@@ -199,6 +200,7 @@ class SenderStateStore private constructor(context: Context) {
             .remove(KEY_CREDENTIALS_LEGACY)
             .apply()
         updateLiveStatus { it }
+        runCatching { GaleryBridgeWidgetProvider.refreshAll(appContext) }
     }
 
     fun clearPairing() {
@@ -223,6 +225,7 @@ class SenderStateStore private constructor(context: Context) {
                 recentUploads = emptyList(),
             )
         }
+        runCatching { GaleryBridgeWidgetProvider.refreshAll(appContext) }
     }
 
     fun isMediaCompleted(assetKey: String): Boolean {

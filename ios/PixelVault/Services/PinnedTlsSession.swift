@@ -15,7 +15,7 @@ final class PinnedTlsSession: NSObject, URLSessionDelegate, @unchecked Sendable 
         config.allowsCellularAccess = allowsCellularAccess
         config.allowsExpensiveNetworkAccess = allowsCellularAccess
         config.allowsConstrainedNetworkAccess = allowsCellularAccess
-        config.httpMaximumConnectionsPerHost = 6
+        config.httpMaximumConnectionsPerHost = 8
         config.timeoutIntervalForRequest = 60
         config.timeoutIntervalForResource = 1800
         config.waitsForConnectivity = false

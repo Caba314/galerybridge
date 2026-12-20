@@ -178,6 +178,7 @@ final class SyncEngine: ObservableObject {
     private let largeAssetGate = AsyncTransferGate(maxConcurrent: 1)
     private var isPhotoObserverRegistered: Bool = false
     private var libraryChangeDebounceTask: Task<Void, Never>?
+    private var startupTask: Task<Void, Never>?
     private var syncTask: Task<Void, Never>?
     private var previousSyncTask: Task<Void, Never>?
     private var syncGeneration: UInt64 = 0
@@ -199,6 +200,7 @@ final class SyncEngine: ObservableObject {
     private var lastLiveActivityUpdateAt: Date = .distantPast
     private var lastUIProgressRefreshAt: Date = .distantPast
     private var lastWidgetTimelineReloadAt: Date = .distantPast
+    private var lastLanPromotionProbeAt: Date = .distantPast
     private var isHandlingWidgetTrigger: Bool = false
     private var isHandlingAppActive: Bool = false
     private var isAutoDeletePromptInFlight: Bool = false
@@ -283,7 +285,7 @@ final class SyncEngine: ObservableObject {
         }
         startNetworkMonitor()
         registerPhotoLibraryObserverIfAuthorized()
-        Task {
+        self.startupTask = Task {
             let activeBgIds = BackgroundTransferCoordinator.shared.activeAssetIds()
             await inventoryStore.reconcileActiveBackgroundAssets(
                 activeBgIds,
@@ -503,6 +505,7 @@ final class SyncEngine: ObservableObject {
 
         let workTask = Task { @MainActor [weak self] () -> Bool in
             guard let self else { return false }
+            await self.startupTask?.value
             self.credentials = KeychainStore.load()
             self.authorizationStatus = PHPhotoLibrary.authorizationStatus(for: .readWrite)
             guard let creds = self.credentials,
@@ -581,6 +584,19 @@ final class SyncEngine: ObservableObject {
         isHandlingWidgetTrigger = true
         defer { isHandlingWidgetTrigger = false }
 
+        var bgTaskId = UIBackgroundTaskIdentifier.invalid
+        bgTaskId = UIApplication.shared.beginBackgroundTask(withName: "GaleryBridgeWidgetSync") {
+            UIApplication.shared.endBackgroundTask(bgTaskId)
+            bgTaskId = .invalid
+        }
+        defer {
+            if bgTaskId != .invalid {
+                UIApplication.shared.endBackgroundTask(bgTaskId)
+                bgTaskId = .invalid
+            }
+        }
+
+        await startupTask?.value
         credentials = KeychainStore.load()
         authorizationStatus = PHPhotoLibrary.authorizationStatus(for: .readWrite)
 
@@ -592,6 +608,8 @@ final class SyncEngine: ObservableObject {
                     lastFilename: nil,
                     isSyncing: false,
                     statusText: L10n.t("Abre GaleryBridge para vincular tu receptor", "Open GaleryBridge to pair your receiver"),
+                    isProPlanActive: false,
+                    isPaired: false,
                 )
             )
             WidgetCenter.shared.reloadAllTimelines()
@@ -606,6 +624,8 @@ final class SyncEngine: ObservableObject {
                     lastFilename: nil,
                     isSyncing: false,
                     statusText: L10n.t("Plan Gratis: toca el widget para abrir la app", "Free Plan: tap widget to open the app"),
+                    isProPlanActive: false,
+                    isPaired: true,
                 )
             )
             WidgetCenter.shared.reloadAllTimelines()
@@ -620,6 +640,8 @@ final class SyncEngine: ObservableObject {
                     lastFilename: nil,
                     isSyncing: false,
                     statusText: L10n.t("Concede acceso a Fotos en la app", "Grant Photos access in the app"),
+                    isProPlanActive: creds.isProPlanActive,
+                    isPaired: true,
                 )
             )
             WidgetCenter.shared.reloadAllTimelines()
@@ -631,6 +653,22 @@ final class SyncEngine: ObservableObject {
             return
         }
 
+        guard allowCellularSync || isOnLocalInterface else {
+            WidgetSnapshotStore.save(
+                WidgetSyncSnapshot(
+                    pendingCount: pendingCount,
+                    completedCount: completedCount,
+                    lastFilename: nil,
+                    isSyncing: false,
+                    statusText: L10n.t("En espera de Wi-Fi (datos móviles desactivados)", "Waiting for Wi-Fi (cellular data disabled)"),
+                    isProPlanActive: creds.isProPlanActive,
+                    isPaired: true,
+                )
+            )
+            WidgetCenter.shared.reloadAllTimelines()
+            return
+        }
+
         WidgetSnapshotStore.save(
             WidgetSyncSnapshot(
                 pendingCount: pendingCount,
@@ -638,11 +676,21 @@ final class SyncEngine: ObservableObject {
                 lastFilename: nil,
                 isSyncing: true,
                 statusText: L10n.t("Subiendo en segundo plano...", "Uploading in background..."),
+                isProPlanActive: creds.isProPlanActive,
+                isPaired: true,
             )
         )
         WidgetCenter.shared.reloadAllTimelines()
 
         await scanPhotoLibrary()
+        if pendingCount == 0 {
+            statusMessage = items.isEmpty
+                ? L10n.t("No hay fotos o videos en la fototeca.", "No photos or videos in library.")
+                : L10n.t("Todo el contenido está respaldado en el receptor.", "Everything is backed up on your receiver.")
+            publishWidgetSnapshot(forceTimelineReload: true)
+            return
+        }
+
         let tlsSession = PinnedTlsSession(
             expectedFingerprintHex: creds.tlsFingerprintHex,
             allowsCellularAccess: allowCellularSync,
@@ -662,6 +710,8 @@ final class SyncEngine: ObservableObject {
                     lastFilename: nil,
                     isSyncing: false,
                     statusText: L10n.t("Receptor no disponible ahora", "Receiver unreachable right now"),
+                    isProPlanActive: creds.isProPlanActive,
+                    isPaired: true,
                 )
             )
             WidgetCenter.shared.reloadAllTimelines()
@@ -1257,7 +1307,8 @@ final class SyncEngine: ObservableObject {
         )
         defer { tlsSession.invalidate() }
 
-        let endpoint: DiscoveredPixel
+        let usedCachedEndpoint = activeEndpoint != nil
+        var endpoint: DiscoveredPixel
         if let active = activeEndpoint {
             endpoint = active
         } else {
@@ -1273,12 +1324,11 @@ final class SyncEngine: ObservableObject {
             endpoint = resolved
         }
 
-        guard let url = makeURL(for: endpoint, path: "/v1/settings/retention") else {
-            return false
-        }
-
-        do {
-            let resp: RetentionUpdateResponse = try await performJSONRequest(
+        func sendUpdate(to target: DiscoveredPixel) async throws -> RetentionUpdateResponse {
+            guard let url = makeURL(for: target, path: "/v1/settings/retention") else {
+                throw URLError(.badURL)
+            }
+            return try await performJSONRequest(
                 session: tlsSession.session,
                 url: url,
                 method: "POST",
@@ -1286,10 +1336,33 @@ final class SyncEngine: ObservableObject {
                 token: creds.accessToken,
                 timeoutInterval: 12.0,
             )
+        }
+
+        do {
+            let resp = try await sendUpdate(to: endpoint)
             receiverRetentionDays = resp.retentionDays
             lastError = nil
             return true
         } catch {
+            if usedCachedEndpoint {
+                activeEndpoint = nil
+                let resolution = await resolveHealthyEndpoint(credentials: creds, tlsSession: tlsSession)
+                if let freshEndpoint = resolution.endpoint {
+                    activeEndpoint = freshEndpoint
+                    do {
+                        let resp = try await sendUpdate(to: freshEndpoint)
+                        receiverRetentionDays = resp.retentionDays
+                        lastError = nil
+                        return true
+                    } catch {
+                        lastError = L10n.t(
+                            "No se pudo actualizar la retención en el receptor: \(error.localizedDescription)",
+                            "Could not update receiver retention: \(error.localizedDescription)",
+                        )
+                        return false
+                    }
+                }
+            }
             lastError = L10n.t(
                 "No se pudo actualizar la retención en el receptor: \(error.localizedDescription)",
                 "Could not update receiver retention: \(error.localizedDescription)",
@@ -1314,6 +1387,9 @@ final class SyncEngine: ObservableObject {
         credentials = nil
         activeEndpoint = nil
         pixelFreeBytes = nil
+        monthlyUsedBytes = 0
+        monthlyLimitBytes = 45 * 1024 * 1024 * 1024
+        receiverRetentionDays = 2
         lastError = nil
         statusMessage = "Emparejamiento eliminado de este iPhone."
         publishWidgetSnapshot(forceTimelineReload: true)
@@ -1472,6 +1548,7 @@ final class SyncEngine: ObservableObject {
     }
 
     private func runSyncLoop(generation: UInt64) async -> Bool {
+        await startupTask?.value
         guard let initialCreds = credentials else { return false }
         let activeBgIds = BackgroundTransferCoordinator.shared.activeAssetIds()
         let rawQueue = await inventoryStore.pendingQueue()
@@ -1605,12 +1682,11 @@ final class SyncEngine: ObservableObject {
 
         statusMessage = "Conectado vía \(endpoint.routeKind.rawValue). Enviando \(queue.count) elementos..."
 
-        let maxConcurrentAssets = isConstrainedPerformanceMode
-            ? 1
-            : (endpoint.routeKind == .lan ? 3 : 2)
+        let maxConcurrentAssets = isConstrainedPerformanceMode ? 1 : 2
         let urlSession = tlsSession.session
         var currentEndpoint = endpoint
         var completedCount = 0
+        var quotaExceededStop = false
 
         if let first = queue.first {
             currentSyncUpcomingFilenames = Array(queue.dropFirst().prefix(4)).map(\.filename)
@@ -1627,7 +1703,7 @@ final class SyncEngine: ObservableObject {
             var activeItems: [InventoryItem] = []
             let initialCount = min(maxConcurrentAssets, queue.count)
             while nextIndex < initialCount {
-                if isBackgroundTransferMode || Task.isCancelled { break }
+                if isBackgroundTransferMode || quotaExceededStop || Task.isCancelled { break }
                 let item = queue[nextIndex]
                 nextIndex += 1
                 activeItems.append(item)
@@ -1650,6 +1726,9 @@ final class SyncEngine: ObservableObject {
                     currentSyncCompletedFiles += 1
                 case .skippedMissing:
                     currentSyncTotalFiles = max(currentSyncTotalFiles - 1, currentSyncCompletedFiles)
+                case .quotaExceeded:
+                    quotaExceededStop = true
+                    group.cancelAll()
                 case .handedOffToBackground, .cancelled, .failed:
                     break
                 }
@@ -1667,15 +1746,17 @@ final class SyncEngine: ObservableObject {
                 }
                 publishWidgetSnapshot()
 
-                if isBackgroundTransferMode {
+                if isBackgroundTransferMode || quotaExceededStop {
                     continue
                 }
 
                 // Auto-promote from Relay/Tailscale back to faster Local Wi-Fi when the receiver reappears on LAN.
                 if currentEndpoint.routeKind != .lan,
                    isOnLocalInterface,
+                   Date().timeIntervalSince(lastLanPromotionProbeAt) >= 30,
                    let lanMatch = discovery.discoveredPixels.first(where: { $0.pixelId == initialCreds.pixelId }),
                    let healthURL = makeURL(for: lanMatch, path: "/v1/health") {
+                    lastLanPromotionProbeAt = Date()
                     if let health: HealthResponse = try? await performJSONRequest(
                         session: urlSession,
                         url: healthURL,
@@ -1687,6 +1768,13 @@ final class SyncEngine: ObservableObject {
                         currentEndpoint = lanMatch
                         activeEndpoint = lanMatch
                         currentSyncRouteLabel = lanMatch.routeKind.rawValue
+                        if var updated = credentials,
+                           updated.lastKnownLanHost != lanMatch.host || updated.lastKnownLanPort != lanMatch.port {
+                            updated.lastKnownLanHost = lanMatch.host
+                            updated.lastKnownLanPort = lanMatch.port
+                            try? KeychainStore.save(updated)
+                            credentials = updated
+                        }
                     }
                 }
 
@@ -1736,21 +1824,25 @@ final class SyncEngine: ObservableObject {
             let newlyArrivedPending = remainingQueue.filter {
                 $0.state != .failed && !remainingBgIds.contains($0.assetId) && !processedIds.contains($0.assetId)
             }
-            if autoSyncEnabled && !newlyArrivedPending.isEmpty && (allowCellularSync || isOnLocalInterface) {
+            if !quotaExceededStop && autoSyncEnabled && !newlyArrivedPending.isEmpty && (allowCellularSync || isOnLocalInterface) {
                 return true
             }
 
             let batchCompleted = max(currentSyncCompletedFiles, completedCount)
             let total = max(currentSyncTotalFiles, max(batchCompleted + remaining, 1))
             let finishedCount = remaining == 0 ? total : min(batchCompleted, total)
-            if remaining == 0 && failedCount == 0 {
-                lastError = nil
+            if !quotaExceededStop {
+                if remaining == 0 && failedCount == 0 {
+                    lastError = nil
+                }
+                statusMessage = remaining == 0
+                    ? "Respaldo al receptor completado. Verificado en tu dispositivo receptor."
+                    : "Finalizado con \(remaining) elementos pendientes."
             }
-            statusMessage = remaining == 0
-                ? "Respaldo al receptor completado. Verificado en tu dispositivo receptor."
-                : "Finalizado con \(remaining) elementos pendientes."
             await finishLiveActivity(
-                title: remaining == 0 ? "Respaldo completado" : "Finalizado con pendientes",
+                title: quotaExceededStop
+                    ? L10n.t("Límite mensual alcanzado", "Monthly limit reached")
+                    : (remaining == 0 ? "Respaldo completado" : "Finalizado con pendientes"),
                 filename: items.first(where: { $0.state.isCompletedOnPixel })?.filename ?? queue.last?.filename ?? "Completado",
                 completed: finishedCount,
                 total: total,
@@ -2165,6 +2257,7 @@ final class SyncEngine: ObservableObject {
         case handedOffToBackground
         case cancelled
         case failed
+        case quotaExceeded
     }
 
     private func uploadSingleAsset(
@@ -2291,8 +2384,6 @@ final class SyncEngine: ObservableObject {
                     let maxParallelChunks: Int
                     if isConstrainedPerformanceMode {
                         maxParallelChunks = 1
-                    } else if endpoint.routeKind == .lan {
-                        maxParallelChunks = 3
                     } else {
                         maxParallelChunks = 2
                     }
@@ -2449,6 +2540,9 @@ final class SyncEngine: ObservableObject {
                 working.lastError = nil
                 working.updatedAt = Date()
                 await inventoryStore.upsert(working, persistNow: false)
+                if endpoint.routeKind != .remote {
+                    monthlyUsedBytes += max(0, working.byteCount)
+                }
                 if acquiredLargeGate {
                     await largeAssetGate.release()
                 }
@@ -2530,6 +2624,19 @@ final class SyncEngine: ObservableObject {
                 return .handedOffToBackground
             } else {
                 let nsErr = error as NSError
+                if nsErr.domain == "PixelVaultHTTP" && nsErr.code == 429 {
+                    let quotaMsg = L10n.t(
+                        "Límite mensual de 45 GB alcanzado. Conecta por Tailscale para expandir el límite.",
+                        "45 GB monthly limit reached. Connect via Tailscale to expand the limit.",
+                    )
+                    working.state = .queued
+                    working.lastError = quotaMsg
+                    working.updatedAt = Date()
+                    await inventoryStore.upsert(working, persistNow: false)
+                    lastError = quotaMsg
+                    statusMessage = quotaMsg
+                    return .quotaExceeded
+                }
                 let isTransientRouteError = nsErr.domain == NSURLErrorDomain && [
                     NSURLErrorNotConnectedToInternet,
                     NSURLErrorNetworkConnectionLost,
@@ -3193,13 +3300,29 @@ final class SyncEngine: ObservableObject {
         )
         let handle = try FileHandle(forWritingTo: destinationURL)
 
+        final class ProgressThrottleBox: @unchecked Sendable {
+            private let lock = NSLock()
+            private var lastPct: Int = -10
+
+            func shouldEmit(_ pct: Int) -> Bool {
+                lock.lock()
+                defer { lock.unlock() }
+                guard pct - lastPct >= 5 else { return false }
+                lastPct = pct
+                return true
+            }
+        }
+
+        let progressThrottle = ProgressThrottleBox()
         let options = PHAssetResourceRequestOptions()
         options.isNetworkAccessAllowed = true
         options.progressHandler = { [weak self] progress in
             guard progress > 0.01 && progress < 0.99 else { return }
             let pct = Int((progress * 100.0).rounded())
+            guard progressThrottle.shouldEmit(pct) else { return }
             Task { @MainActor [weak self] in
-                self?.statusMessage = L10n.t(
+                guard let self, self.isForegroundSyncActive else { return }
+                self.statusMessage = L10n.t(
                     "Descargando original de iCloud (\(pct)%)...",
                     "Downloading original from iCloud (\(pct)%)...",
                 )
@@ -3413,6 +3536,12 @@ final class SyncEngine: ObservableObject {
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
+                let nsErr = error as NSError
+                if nsErr.domain == "PixelVaultHTTP",
+                   (400...499).contains(nsErr.code),
+                   nsErr.code != 408 {
+                    throw error
+                }
                 if attempt >= maxAttempts {
                     throw error
                 }
@@ -3476,6 +3605,7 @@ final class SyncEngine: ObservableObject {
                 self.isOnLocalInterface = onLocal
 
                 if !satisfied {
+                    self.activeEndpoint = nil
                     if self.isForegroundSyncActive {
                         self.stopSync()
                         self.statusMessage = L10n.t("Sin conexión a internet. Se reanudará al reconectar.", "No internet connection. Will resume when reconnected.")
@@ -3486,6 +3616,10 @@ final class SyncEngine: ObservableObject {
                 let canSyncOnCurrentNetwork = onLocal || self.allowCellularSync
 
                 if wasOnLocal && !onLocal {
+                    let wasLanEndpoint = self.activeEndpoint?.routeKind == .lan
+                    if wasLanEndpoint {
+                        self.activeEndpoint = nil
+                    }
                     if !self.allowCellularSync {
                         if self.isForegroundSyncActive {
                             self.stopSync()
@@ -3494,8 +3628,8 @@ final class SyncEngine: ObservableObject {
                         return
                     }
                     // Switched from Wi-Fi to cellular mid-sync while uploading to a home LAN IP:
-                    // cancel the stale LAN loop and immediately re-resolve over Tailscale.
-                    if self.isForegroundSyncActive && self.activeEndpoint?.routeKind == .lan {
+                    // cancel the stale LAN loop and immediately re-resolve over Tailscale/Relay.
+                    if self.isForegroundSyncActive && wasLanEndpoint {
                         self.stopSync()
                         if UIApplication.shared.applicationState == .active,
                            self.credentials != nil,
@@ -3631,7 +3765,9 @@ final class SyncEngine: ObservableObject {
             lastFilename: lastFile,
             isSyncing: isSyncing,
             statusText: statusMessage,
-            updatedAt: Date()
+            updatedAt: Date(),
+            isProPlanActive: credentials?.isProPlanActive ?? false,
+            isPaired: credentials != nil
         )
         WidgetSnapshotStore.save(snapshot)
         let now = Date()

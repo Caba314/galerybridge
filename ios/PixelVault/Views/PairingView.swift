@@ -239,9 +239,6 @@ struct PairingView: View {
                 if engine.authorizationStatus == .notDetermined {
                     await engine.requestPhotoAuthorization()
                 }
-                if showsDismissButton {
-                    dismiss()
-                }
             }
         }
     }
@@ -386,9 +383,6 @@ struct PairingView: View {
                         pairingCodeInput = ""
                         if engine.authorizationStatus == .notDetermined {
                             await engine.requestPhotoAuthorization()
-                        }
-                        if showsDismissButton {
-                            dismiss()
                         }
                     }
                 }

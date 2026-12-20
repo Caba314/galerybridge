@@ -151,7 +151,10 @@ object PixelTlsClient {
             val code = conn.responseCode
             val body = readResponseBody(conn)
             if (code !in 200..299) {
-                val msg = runCatching { JSONObject(body).optString("error") }.getOrNull().orEmpty()
+                val msg = runCatching {
+                    val errJson = JSONObject(body)
+                    errJson.optString("message").ifBlank { errJson.optString("error") }
+                }.getOrNull().orEmpty()
                 throw IllegalStateException(msg.ifBlank { "Error al emparejar (HTTP $code)" })
             }
             val j = JSONObject(body)

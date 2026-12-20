@@ -158,7 +158,7 @@ class PixelVaultStore private constructor(private val appContext: Context) {
     )
 
     sealed class ChunkSaveResult {
-        data object Accepted : ChunkSaveResult()
+        data class Accepted(val bytesWritten: Long, val newlyWritten: Boolean) : ChunkSaveResult()
         data class Error(val httpCode: Int, val message: String) : ChunkSaveResult()
     }
 
@@ -627,6 +627,7 @@ class PixelVaultStore private constructor(private val appContext: Context) {
             )
         }
 
+        val alreadyPresent = finalFile.isFile && finalFile.length() == expectedSize
         var renamed = tempFile.renameTo(finalFile)
         if (!renamed && finalFile.exists()) {
             finalFile.delete()
@@ -658,7 +659,19 @@ class PixelVaultStore private constructor(private val appContext: Context) {
                 arrayOf(transferId),
             )
         }
-        return ChunkSaveResult.Accepted
+        return ChunkSaveResult.Accepted(bytesWritten = totalWritten, newlyWritten = !alreadyPresent)
+    }
+
+    fun computeRemainingBytes(begin: BeginTransferResult): Long {
+        if (begin.alreadyReceived) return 0L
+        if (begin.receivedChunks.isEmpty()) return begin.record.byteCount
+        var receivedBytes = 0L
+        for (idx in begin.receivedChunks) {
+            if (idx in 0 until begin.record.totalChunks) {
+                receivedBytes += expectedChunkSize(begin.record, idx)
+            }
+        }
+        return (begin.record.byteCount - receivedBytes).coerceAtLeast(0L)
     }
 
     fun getTransfer(transferId: String): TransferRecord? {

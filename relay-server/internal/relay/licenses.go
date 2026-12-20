@@ -266,18 +266,25 @@ func (s *LicenseStore) ValidateAndBind(token string, deviceID string, _ string, 
 		if rec.BoundDeviceID != "" && rec.BoundDeviceID != dev {
 			return LicenseRecord{}, "license_already_in_use"
 		}
+		changed := false
 		// Enforce 1 free trial per receiver forever.
 		if rec.IsTrial {
 			if prevKey, used := s.trialDevices[dev]; used && prevKey != "" && prevKey != rec.Key {
 				return LicenseRecord{}, "trial_already_used"
 			}
-			s.trialDevices[dev] = rec.Key
+			if s.trialDevices[dev] != rec.Key {
+				s.trialDevices[dev] = rec.Key
+				changed = true
+			}
 		}
 		if rec.BoundDeviceID == "" {
 			rec.BoundDeviceID = dev
+			s.items[k] = rec
+			changed = true
 		}
-		s.items[k] = rec
-		_ = s.persistLocked()
+		if changed {
+			_ = s.persistLocked()
+		}
 	}
 	return rec, ""
 }

@@ -306,6 +306,7 @@ class ReceiverService : Service() {
             relayBaseUrl = relayUrl,
             pixelId = store.pixelId,
             relayToken = relayToken,
+            deviceId = AdGateController.persistentDeviceFingerprint(applicationContext, store.pixelId),
             onRelayedStream = { input, output ->
                 httpServer?.handleRelayedStream(input, output)
             },

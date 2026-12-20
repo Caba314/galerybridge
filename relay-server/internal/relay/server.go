@@ -88,6 +88,9 @@ func (s *Server) Hub() *Hub {
 
 func (s *Server) Shutdown() {
 	s.hub.CloseAll()
+	if s.quota != nil {
+		s.quota.Close()
+	}
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
@@ -147,14 +150,18 @@ func (s *Server) handleLicenseStatus(w http.ResponseWriter, r *http.Request) {
 	deviceType := strings.TrimSpace(r.Header.Get("X-Device-Type"))
 	rec, errCode := s.licenses.ValidateAndBind(token, deviceID, deviceType, time.Now().UTC())
 	if errCode == "" {
+		devicesUsed := 0
+		if rec.BoundDeviceID != "" {
+			devicesUsed = 1
+		}
 		writeJSON(w, http.StatusOK, map[string]any{
-			"valid":        true,
-			"active":       true,
-			"plan":         rec.Plan,
-			"isTrial":      rec.IsTrial,
-			"devicesUsed":  len(rec.BoundDevices),
-			"maxDevices":   5,
-			"expiresAt":    rec.ExpiresAt.Format(time.RFC3339),
+			"valid":       true,
+			"active":      true,
+			"plan":        rec.Plan,
+			"isTrial":     rec.IsTrial,
+			"devicesUsed": devicesUsed,
+			"maxDevices":  1,
+			"expiresAt":   rec.ExpiresAt.Format(time.RFC3339),
 		})
 		return
 	}
@@ -227,7 +234,11 @@ func (s *Server) handleTunnelRegister(w http.ResponseWriter, r *http.Request) {
 	}
 	authorized := VerifyTunnelAuth(s.cfg.AuthSecret, pixelID, r)
 	if !authorized {
-		_, errCode := s.licenses.ValidateAndBind(extractRequestToken(r), pixelID, "receiver", time.Now().UTC())
+		deviceID := strings.TrimSpace(r.Header.Get("X-Device-ID"))
+		if deviceID == "" {
+			deviceID = pixelID
+		}
+		_, errCode := s.licenses.ValidateAndBind(extractRequestToken(r), deviceID, "receiver", time.Now().UTC())
 		if errCode == "trial_already_used" || errCode == "license_already_in_use" || errCode == "device_limit_reached" || errCode == "device_category_limit_reached" {
 			writeJSONError(w, http.StatusForbidden, errCode)
 			return
@@ -288,17 +299,16 @@ func (s *Server) handleRelayProxy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if r.Method == http.MethodPut &&
+	isChunkUpload := r.Method == http.MethodPut &&
 		strings.HasPrefix(targetPath, "/v1/transfers/") &&
-		strings.Contains(targetPath, "/chunks/") &&
-		strings.TrimSpace(r.Header.Get("X-PixelVault-E2EE")) != "1" {
+		strings.Contains(targetPath, "/chunks/")
+
+	if isChunkUpload && strings.TrimSpace(r.Header.Get("X-PixelVault-E2EE")) != "1" {
 		writeJSONError(w, http.StatusBadRequest, "e2ee_required_for_relay")
 		return
 	}
 
-	isTransferUpload := strings.HasPrefix(targetPath, "/v1/transfers") &&
-		(r.Method == http.MethodPost || r.Method == http.MethodPut)
-	if isTransferUpload {
+	if isChunkUpload {
 		incoming := r.ContentLength
 		if incoming < 0 {
 			incoming = 0
@@ -328,10 +338,11 @@ func (s *Server) handleRelayProxy(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var bytesRelayed int64
+	var uploadedChunkBytes int64
 	defer func() {
 		release(bytesRelayed)
-		if isTransferUpload && bytesRelayed > 0 {
-			s.quota.Add(pixelID, bytesRelayed)
+		if isChunkUpload && uploadedChunkBytes > 0 {
+			s.quota.Add(pixelID, uploadedChunkBytes)
 		}
 	}()
 
@@ -350,6 +361,7 @@ func (s *Server) handleRelayProxy(w http.ResponseWriter, r *http.Request) {
 
 	// Build outbound HTTP/1.1 request to send over the Yamux stream to the Pixel.
 	limitedBody := http.MaxBytesReader(w, r.Body, s.cfg.MaxBodyBytes)
+	cr := &countingReader{r: limitedBody}
 	outReq := r.Clone(r.Context())
 	outReq.URL = &url.URL{
 		Path:     targetPath,
@@ -362,20 +374,24 @@ func (s *Server) handleRelayProxy(w http.ResponseWriter, r *http.Request) {
 	stripHopByHopHeaders(outReq.Header)
 	outReq.Header.Set("Connection", "close")
 	outReq.Header.Set("X-PixelVault-Relayed", "1")
-	outReq.Body = limitedBody
+	outReq.Body = cr
 	outReq.Close = true
 
-	if err := outReq.Write(stream); err != nil {
+	writeErr := outReq.Write(stream)
+	if cr.n > 0 {
+		bytesRelayed += cr.n
+		if isChunkUpload {
+			uploadedChunkBytes = cr.n
+		}
+	}
+	if writeErr != nil {
 		var maxErr *http.MaxBytesError
-		if errors.As(err, &maxErr) {
+		if errors.As(writeErr, &maxErr) {
 			writeJSONError(w, http.StatusRequestEntityTooLarge, "payload_too_large")
 			return
 		}
 		writeJSONError(w, http.StatusBadGateway, "upstream_write_failed")
 		return
-	}
-	if r.ContentLength > 0 {
-		bytesRelayed += r.ContentLength
 	}
 
 	resp, err := http.ReadResponse(bufio.NewReaderSize(stream, 32*1024), outReq)
@@ -400,6 +416,21 @@ func (s *Server) handleRelayProxy(w http.ResponseWriter, r *http.Request) {
 	defer copyBufPool.Put(bufPtr)
 	n, _ := io.CopyBuffer(w, resp.Body, *bufPtr)
 	bytesRelayed += n
+}
+
+type countingReader struct {
+	r io.ReadCloser
+	n int64
+}
+
+func (c *countingReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n += int64(n)
+	return n, err
+}
+
+func (c *countingReader) Close() error {
+	return c.r.Close()
 }
 
 func stripHopByHopHeaders(h http.Header) {

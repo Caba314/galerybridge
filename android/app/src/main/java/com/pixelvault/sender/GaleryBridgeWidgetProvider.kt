@@ -45,12 +45,19 @@ class GaleryBridgeWidgetProvider : AppWidgetProvider() {
                 runCatching { context.startActivity(launch) }
                 return
             }
-            SenderService.syncNow(context)
-            Toast.makeText(
-                context,
-                L10n.t("Respaldo iniciado en segundo plano", "Background backup started"),
-                Toast.LENGTH_SHORT,
-            ).show()
+            val started = SenderService.syncNow(context)
+            if (started) {
+                Toast.makeText(
+                    context,
+                    L10n.t("Respaldo iniciado en segundo plano", "Background backup started"),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            } else {
+                val launch = Intent(context, MainActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                }
+                runCatching { context.startActivity(launch) }
+            }
             refreshAll(context)
         }
     }

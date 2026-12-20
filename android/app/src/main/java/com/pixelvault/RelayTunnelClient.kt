@@ -31,6 +31,7 @@ class RelayTunnelClient(
     private val relayBaseUrl: String,
     private val pixelId: String,
     private val relayToken: String,
+    private val deviceId: String = "",
     private val onRelayedStream: (InputStream, OutputStream) -> Unit,
     private val onAuthorized: () -> Unit = {},
     private val onUnauthorized: () -> Unit = {},
@@ -96,6 +97,9 @@ class RelayTunnelClient(
         if (relayToken.isNotBlank()) {
             reqBuilder.header("X-Relay-Token", relayToken)
         }
+        if (deviceId.isNotBlank()) {
+            reqBuilder.header("X-Device-ID", deviceId)
+        }
         Log.i(TAG, "Connecting relay tunnel to $wsUrl")
         activeWebSocket = client.newWebSocket(reqBuilder.build(), object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
@@ -123,8 +127,8 @@ class RelayTunnelClient(
                 Log.w(TAG, "Relay tunnel failed: ${t.message}")
                 if (activeWebSocket === webSocket) activeWebSocket = null
                 closeAllStreams()
-                if (response?.code == 401) {
-                    Log.w(TAG, "Relay license unauthorized (401); halting reconnect loop")
+                if (response?.code == 401 || response?.code == 403) {
+                    Log.w(TAG, "Relay license rejected (${response.code}); halting reconnect loop")
                     stopped.set(true)
                     runCatching { onUnauthorized() }
                     return

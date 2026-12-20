@@ -69,6 +69,8 @@ public struct WidgetSyncSnapshot: Codable, Equatable {
     public var isSyncing: Bool
     public var statusText: String
     public var updatedAt: Date
+    public var isProPlanActive: Bool
+    public var isPaired: Bool
 
     public init(
         pendingCount: Int,
@@ -76,7 +78,9 @@ public struct WidgetSyncSnapshot: Codable, Equatable {
         lastFilename: String?,
         isSyncing: Bool,
         statusText: String,
-        updatedAt: Date = Date()
+        updatedAt: Date = Date(),
+        isProPlanActive: Bool = false,
+        isPaired: Bool = false
     ) {
         self.pendingCount = pendingCount
         self.completedCount = completedCount
@@ -84,6 +88,31 @@ public struct WidgetSyncSnapshot: Codable, Equatable {
         self.isSyncing = isSyncing
         self.statusText = statusText
         self.updatedAt = updatedAt
+        self.isProPlanActive = isProPlanActive
+        self.isPaired = isPaired
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case pendingCount
+        case completedCount
+        case lastFilename
+        case isSyncing
+        case statusText
+        case updatedAt
+        case isProPlanActive
+        case isPaired
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.pendingCount = try container.decode(Int.self, forKey: .pendingCount)
+        self.completedCount = try container.decode(Int.self, forKey: .completedCount)
+        self.lastFilename = try container.decodeIfPresent(String.self, forKey: .lastFilename)
+        self.isSyncing = try container.decode(Bool.self, forKey: .isSyncing)
+        self.statusText = try container.decode(String.self, forKey: .statusText)
+        self.updatedAt = try container.decode(Date.self, forKey: .updatedAt)
+        self.isProPlanActive = try container.decodeIfPresent(Bool.self, forKey: .isProPlanActive) ?? false
+        self.isPaired = try container.decodeIfPresent(Bool.self, forKey: .isPaired) ?? false
     }
 
     public static let placeholder = WidgetSyncSnapshot(
@@ -91,7 +120,9 @@ public struct WidgetSyncSnapshot: Codable, Equatable {
         completedCount: 148,
         lastFilename: "IMG_5014.HEIC",
         isSyncing: false,
-        statusText: "Listo para enviar a tu galería"
+        statusText: "Listo para enviar a tu galería",
+        isProPlanActive: false,
+        isPaired: false
     )
 }
 
@@ -203,6 +234,7 @@ public final class BackupTriggerBridge {
     private var pendingSilentTrigger = false
     private var handler: (@MainActor () async -> Void)?
     private var backgroundHandler: (@MainActor () async -> Void)?
+    private var pendingSilentContinuations: [UUID: CheckedContinuation<(@MainActor () async -> Void)?, Never>] = [:]
 
     private init() {}
 
@@ -222,8 +254,25 @@ public final class BackupTriggerBridge {
         if let backgroundHandler {
             pendingSilentTrigger = false
             await backgroundHandler()
-        } else {
-            pendingSilentTrigger = true
+            return
+        }
+
+        pendingSilentTrigger = true
+        let resolvedHandler: (@MainActor () async -> Void)? = await withCheckedContinuation { continuation in
+            let token = UUID()
+            pendingSilentContinuations[token] = continuation
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+                guard let self else { return }
+                if let pending = self.pendingSilentContinuations.removeValue(forKey: token) {
+                    pending.resume(returning: self.backgroundHandler)
+                }
+            }
+        }
+
+        if let resolvedHandler {
+            pendingSilentTrigger = false
+            await resolvedHandler()
         }
     }
 
@@ -240,7 +289,14 @@ public final class BackupTriggerBridge {
 
     public func registerBackgroundHandler(_ handler: @escaping @MainActor () async -> Void) {
         self.backgroundHandler = handler
-        if pendingSilentTrigger {
+        if !pendingSilentContinuations.isEmpty {
+            pendingSilentTrigger = false
+            let waiters = Array(pendingSilentContinuations.values)
+            pendingSilentContinuations.removeAll()
+            for continuation in waiters {
+                continuation.resume(returning: handler)
+            }
+        } else if pendingSilentTrigger {
             pendingSilentTrigger = false
             Task { @MainActor in
                 await handler()

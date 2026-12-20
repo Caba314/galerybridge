@@ -695,13 +695,8 @@ class MainActivity : Activity() {
         }
     }
 
-    @SuppressLint("HardwareIds")
     private fun persistentDeviceFingerprint(): String {
-        val raw = runCatching {
-            Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)
-        }.getOrNull().orEmpty().ifBlank { receiverStore.getSnapshot().pixelId }
-        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(raw.toByteArray(Charsets.UTF_8))
-        return "and-" + digest.take(12).joinToString("") { "%02x".format(it) }
+        return AdGateController.persistentDeviceFingerprint(this, receiverStore.getSnapshot().pixelId)
     }
 
     private fun persistentDeviceType(): String {
@@ -2199,7 +2194,7 @@ class MainActivity : Activity() {
                     val vPad = OledGlassUi.dp(this@MainActivity, 6)
                     setPadding(hPad, vPad, hPad, vPad)
                     setOnClickListener {
-                        AlertDialog.Builder(this@MainActivity)
+                        AlertDialog.Builder(this@MainActivity, dialogTheme())
                             .setTitle(L10n.t("¿Desvincular emisor?", "Unlink sender?"))
                             .setMessage(L10n.t(
                                 "Se revocará el acceso de «${device.deviceName}» y se liberará su espacio de dispositivo vinculado.",
@@ -2320,7 +2315,7 @@ class MainActivity : Activity() {
             advCard.addView(OledGlassUi.prominentButton(this, L10n.t("Guardar servidor Relay", "Save Relay server"), OledGlassUi.ACCENT_CYAN) {
                 val cleanUrl = relayUrlInput.text.toString().trim().trimEnd('/')
                 val cleanToken = relayTokenInput.text.toString().trim()
-                if (cleanUrl.isNotEmpty() && !cleanUrl.startsWith("https://", ignoreCase = true) && !cleanUrl.startsWith("http://", ignoreCase = true)) {
+                if (cleanUrl.isNotEmpty() && !cleanUrl.startsWith("https://", ignoreCase = true)) {
                     clearInputFocus()
                     receiverStore.setLastError(
                         L10n.t("La URL del Relay debe iniciar con https://", "Relay URL must start with https://")
@@ -2741,39 +2736,63 @@ class MainActivity : Activity() {
                         marginEnd = if (days == 30) 0 else OledGlassUi.dp(this@MainActivity, 6)
                     }
                     setOnClickListener {
-                        Thread {
-                            val lanHost = creds.lanHost.orEmpty()
-                            val directHost = lanHost.ifBlank { creds.remoteHost }
-                            val directPort = if (lanHost.isNotBlank()) (creds.lanPort ?: 8443) else creds.remotePort
-                            val relayUrl = creds.relayBaseUrl?.takeIf { it.isNotBlank() }
-                            val updated = runCatching {
-                                PixelTlsClient.updateRetentionDays(
-                                    host = directHost.ifBlank { "127.0.0.1" },
-                                    port = directPort,
-                                    expectedFingerprintHex = creds.tlsFingerprintHex,
-                                    accessToken = creds.accessToken,
-                                    days = days,
-                                    relayBaseUrl = if (directHost.isBlank()) relayUrl else null,
-                                    pixelId = creds.pixelId,
-                                )
-                            }.recoverCatching { err ->
-                                val rUrl = relayUrl ?: throw err
-                                PixelTlsClient.updateRetentionDays(
-                                    host = "127.0.0.1",
-                                    port = 8443,
-                                    expectedFingerprintHex = creds.tlsFingerprintHex,
-                                    accessToken = creds.accessToken,
-                                    days = days,
-                                    relayBaseUrl = rUrl,
-                                    pixelId = creds.pixelId,
-                                )
-                            }.getOrNull()
+                        ioExecutor.execute {
+                            val lanHost = creds.lanHost.orEmpty().trim()
+                            val lanPort = creds.lanPort?.takeIf { it > 0 } ?: 8443
+                            val remoteHost = creds.remoteHost.trim()
+                            val remotePort = creds.remotePort.takeIf { it > 0 } ?: 8443
+                            val relayUrl = creds.relayBaseUrl?.trim()?.takeIf { it.isNotBlank() }
+
+                            var updated: Int? = null
+                            if (lanHost.isNotBlank()) {
+                                updated = runCatching {
+                                    PixelTlsClient.updateRetentionDays(
+                                        host = lanHost,
+                                        port = lanPort,
+                                        expectedFingerprintHex = creds.tlsFingerprintHex,
+                                        accessToken = creds.accessToken,
+                                        days = days,
+                                        relayBaseUrl = null,
+                                        pixelId = creds.pixelId,
+                                    )
+                                }.getOrNull()
+                            }
+                            if (updated == null && remoteHost.isNotBlank() &&
+                                !(remoteHost == lanHost && remotePort == lanPort)
+                            ) {
+                                updated = runCatching {
+                                    PixelTlsClient.updateRetentionDays(
+                                        host = remoteHost,
+                                        port = remotePort,
+                                        expectedFingerprintHex = creds.tlsFingerprintHex,
+                                        accessToken = creds.accessToken,
+                                        days = days,
+                                        relayBaseUrl = null,
+                                        pixelId = creds.pixelId,
+                                    )
+                                }.getOrNull()
+                            }
+                            if (updated == null && relayUrl != null) {
+                                updated = runCatching {
+                                    PixelTlsClient.updateRetentionDays(
+                                        host = "127.0.0.1",
+                                        port = 8443,
+                                        expectedFingerprintHex = creds.tlsFingerprintHex,
+                                        accessToken = creds.accessToken,
+                                        days = days,
+                                        relayBaseUrl = relayUrl,
+                                        pixelId = creds.pixelId,
+                                    )
+                                }.getOrNull()
+                            }
+                            val finalUpdated = updated
                             runOnUiThread {
-                                if (updated != null) {
-                                    senderStore.lastReceiverRetentionDays = updated
+                                if (isFinishing || isDestroyed) return@runOnUiThread
+                                if (finalUpdated != null) {
+                                    senderStore.lastReceiverRetentionDays = finalUpdated
                                     android.widget.Toast.makeText(
                                         this@MainActivity,
-                                        L10n.t("Receptor actualizado a $updated días.", "Receiver updated to $updated days."),
+                                        L10n.t("Receptor actualizado a $finalUpdated días.", "Receiver updated to $finalUpdated days."),
                                         android.widget.Toast.LENGTH_SHORT,
                                     ).show()
                                     renderActiveScreen()
@@ -2785,7 +2804,7 @@ class MainActivity : Activity() {
                                     ).show()
                                 }
                             }
-                        }.start()
+                        }
                     }
                 }
                 presetsRow.addView(pill)

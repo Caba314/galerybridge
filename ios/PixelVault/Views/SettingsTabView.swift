@@ -15,6 +15,7 @@ struct SettingsTabView: View {
                     Toggle(L10n.t("Omitir capturas de pantalla", "Skip screenshots"), isOn: $engine.skipScreenshots)
                     Toggle(L10n.t("Liberar espacio al terminar envío", "Free up space after upload"), isOn: $engine.autoPromptDeleteAfterSync)
                     if engine.credentials != nil {
+                        let retentionOptions = Array(Set([1, 2, 7, 15, 30, 60, 90, engine.receiverRetentionDays])).sorted()
                         HStack {
                             Picker(
                                 L10n.t("Guardar copias en el receptor", "Keep copies on receiver"),
@@ -27,13 +28,14 @@ struct SettingsTabView: View {
                                     },
                                 ),
                             ) {
-                                Text(L10n.t("1 día", "1 day")).tag(1)
-                                Text(L10n.t("2 días", "2 days")).tag(2)
-                                Text(L10n.t("7 días", "7 days")).tag(7)
-                                Text(L10n.t("15 días", "15 days")).tag(15)
-                                Text(L10n.t("30 días", "30 days")).tag(30)
-                                Text(L10n.t("60 días", "60 days")).tag(60)
-                                Text(L10n.t("90 días", "90 days")).tag(90)
+                                ForEach(retentionOptions, id: \.self) { days in
+                                    Text(
+                                        days == 1
+                                            ? L10n.t("1 día", "1 day")
+                                            : L10n.t("\(days) días", "\(days) days"),
+                                    )
+                                    .tag(days)
+                                }
                             }
                             .disabled(engine.isUpdatingRetention)
                             if engine.isUpdatingRetention {
@@ -204,6 +206,20 @@ private struct ConnectionSettingsView: View {
         relayUrlInput.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
     }
 
+    private var relayUrlValidationError: String? {
+        guard !cleanRelayUrl.isEmpty else { return nil }
+        guard cleanRelayUrl.lowercased().hasPrefix("https://"),
+              let url = URL(string: cleanRelayUrl),
+              let host = url.host,
+              !host.isEmpty else {
+            return L10n.t(
+                "La URL del Relay debe comenzar con https:// y tener un dominio válido.",
+                "Relay URL must start with https:// and include a valid host.",
+            )
+        }
+        return nil
+    }
+
     private var parsedRemotePort: Int {
         Int(remotePortInput.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
     }
@@ -347,10 +363,16 @@ private struct ConnectionSettingsView: View {
                             .keyboardType(.URL)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
+                        if let relayError = relayUrlValidationError {
+                            Text(relayError)
+                                .font(.caption)
+                                .foregroundStyle(.red)
+                        }
                     }
                     .padding(.vertical, 4)
 
                     Button {
+                        guard relayUrlValidationError == nil else { return }
                         engine.updateRelayUrl(cleanRelayUrl)
                         savedRelayFeedback = true
                         Task {
@@ -368,7 +390,7 @@ private struct ConnectionSettingsView: View {
                             }
                         }
                     }
-                    .disabled(engine.credentials == nil || cleanRelayUrl == (engine.credentials?.relayBaseUrl ?? ""))
+                    .disabled(engine.credentials == nil || relayUrlValidationError != nil || cleanRelayUrl == (engine.credentials?.relayBaseUrl ?? ""))
 
                     VStack(alignment: .leading, spacing: 6) {
                         Text(L10n.t("Red remota / VPN (opcional)", "Remote network / VPN (optional)"))

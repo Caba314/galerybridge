@@ -21,9 +21,14 @@ type pixelQuotaRecord struct {
 
 // MonthlyQuotaStore persists monthly per-receiver relay byte counters on disk.
 type MonthlyQuotaStore struct {
-	mu       sync.Mutex
-	filePath string
-	records  map[string]*pixelQuotaRecord
+	mu        sync.Mutex
+	writeMu   sync.Mutex
+	filePath  string
+	records   map[string]*pixelQuotaRecord
+	dirty     bool
+	stopCh    chan struct{}
+	doneCh    chan struct{}
+	closeOnce sync.Once
 }
 
 func NewMonthlyQuotaStore(licensesFilePath string) *MonthlyQuotaStore {
@@ -34,8 +39,15 @@ func NewMonthlyQuotaStore(licensesFilePath string) *MonthlyQuotaStore {
 	s := &MonthlyQuotaStore{
 		filePath: filePath,
 		records:  make(map[string]*pixelQuotaRecord),
+		stopCh:   make(chan struct{}),
+		doneCh:   make(chan struct{}),
 	}
 	s.loadLocked()
+	if s.filePath != "" {
+		go s.flushLoop()
+	} else {
+		close(s.doneCh)
+	}
 	return s
 }
 
@@ -64,19 +76,76 @@ func (s *MonthlyQuotaStore) loadLocked() {
 	}
 }
 
-func (s *MonthlyQuotaStore) saveLocked() {
-	if s.filePath == "" {
+func (s *MonthlyQuotaStore) flushLoop() {
+	defer close(s.doneCh)
+	ticker := time.NewTicker(20 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ticker.C:
+			s.Flush()
+		case <-s.stopCh:
+			s.Flush()
+			return
+		}
+	}
+}
+
+// Flush writes any pending quota updates to disk using a snapshot copy outside the store mutex.
+func (s *MonthlyQuotaStore) Flush() {
+	s.mu.Lock()
+	if s.filePath == "" || !s.dirty {
+		s.mu.Unlock()
 		return
 	}
-	data, err := json.MarshalIndent(s.records, "", "  ")
+	snapshot := make(map[string]pixelQuotaRecord, len(s.records))
+	for k, rec := range s.records {
+		if rec != nil {
+			snapshot[k] = *rec
+		}
+	}
+	s.dirty = false
+	filePath := s.filePath
+	s.mu.Unlock()
+
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+
+	if err := os.MkdirAll(filepath.Dir(filePath), 0o700); err != nil {
+		log.Printf("[quota] failed creating dir for %s: %v", filePath, err)
+		s.markDirty()
+		return
+	}
+	data, err := json.MarshalIndent(snapshot, "", "  ")
 	if err != nil {
+		log.Printf("[quota] failed marshaling %s: %v", filePath, err)
+		s.markDirty()
 		return
 	}
-	tmp := s.filePath + ".tmp"
+	tmp := filePath + ".tmp"
 	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+		log.Printf("[quota] failed writing %s: %v", tmp, err)
+		s.markDirty()
 		return
 	}
-	_ = os.Rename(tmp, s.filePath)
+	if err := os.Rename(tmp, filePath); err != nil {
+		log.Printf("[quota] failed renaming %s: %v", filePath, err)
+		s.markDirty()
+	}
+}
+
+func (s *MonthlyQuotaStore) markDirty() {
+	s.mu.Lock()
+	s.dirty = true
+	s.mu.Unlock()
+}
+
+// Close stops the background flush loop and performs a final synchronous flush.
+func (s *MonthlyQuotaStore) Close() {
+	s.closeOnce.Do(func() {
+		close(s.stopCh)
+	})
+	<-s.doneCh
 }
 
 func (s *MonthlyQuotaStore) getOrResetLocked(pixelID string) *pixelQuotaRecord {
@@ -85,6 +154,9 @@ func (s *MonthlyQuotaStore) getOrResetLocked(pixelID string) *pixelQuotaRecord {
 	if !ok || rec.Month != ym {
 		rec = &pixelQuotaRecord{Month: ym, UsedBytes: 0}
 		s.records[pixelID] = rec
+		if ok {
+			s.dirty = true
+		}
 	}
 	return rec
 }
@@ -112,6 +184,6 @@ func (s *MonthlyQuotaStore) Add(pixelID string, n int64) int64 {
 	defer s.mu.Unlock()
 	rec := s.getOrResetLocked(pixelID)
 	rec.UsedBytes += n
-	s.saveLocked()
+	s.dirty = true
 	return rec.UsedBytes
 }
