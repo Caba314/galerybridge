@@ -3181,6 +3181,7 @@ final class SyncEngine: ObservableObject {
             }
 
             let drainWorkTask = Task { @MainActor in
+                await startupTask?.value
                 if activeJobCount == 0 {
                     let pendingIsEmpty = await inventoryStore.pendingQueue().isEmpty
                     if pendingIsEmpty {

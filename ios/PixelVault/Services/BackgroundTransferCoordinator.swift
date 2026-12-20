@@ -657,7 +657,10 @@ final class BackgroundTransferCoordinator: NSObject, URLSessionDataDelegate, @un
                 return .jobFailed(
                     assetId: job.assetId,
                     filename: job.filename,
-                    errorMessage: "Límite mensual de 45 GB alcanzado. Conecta por Tailscale para expandir el límite.",
+                    errorMessage: L10n.t(
+                        "Límite mensual de 45 GB alcanzado. Conecta por Tailscale para expandir el límite.",
+                        "Monthly 45 GB limit reached. Connect via Tailscale to expand the limit.",
+                    ),
                     needsEndpointRefresh: false,
                 )
             }

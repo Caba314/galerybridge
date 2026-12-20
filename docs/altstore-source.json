@@ -26,6 +26,15 @@
       ],
       "versions": [
         {
+          "version": "1.3.7",
+          "buildVersion": "28",
+          "date": "2026-12-19",
+          "localizedDescription": "Final audit sign-off fix: closed cold-wake background staging race in eventsDrained and localized background HTTP 429 quota message.",
+          "downloadURL": "https://github.com/Caba314/galerybridge/releases/download/v1.3.7/GaleryBridge-v1.3.7.ipa",
+          "size": 6623450,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.3.6",
           "buildVersion": "27",
           "date": "2026-12-19",
