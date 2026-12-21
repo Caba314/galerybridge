@@ -234,17 +234,10 @@ private struct PixelVaultQuickBackupWidgetView: View {
             }
         }
 
-        if entry.snapshot.isProPlanActive && entry.snapshot.isPaired {
-            Button(intent: SilentBackgroundBackupIntent()) {
-                labelContent
-            }
-            .buttonStyle(.plain)
-        } else {
-            Button(intent: SendToGooglePhotosIntent()) {
-                labelContent
-            }
-            .buttonStyle(.plain)
+        Button(intent: SendToGooglePhotosIntent()) {
+            labelContent
         }
+        .buttonStyle(.plain)
     }
 
     private func statPill(label: String, value: String, tint: Color) -> some View {
