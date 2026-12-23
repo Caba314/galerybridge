@@ -26,6 +26,15 @@
       ],
       "versions": [
         {
+          "version": "1.3.9",
+          "buildVersion": "30",
+          "date": "2026-12-23",
+          "localizedDescription": "Full Huawei / Honor compatibility on Android (EMUI & HarmonyOS 2-4, with or without Google Play Services) + 1-tap Huawei App Launch background protection.",
+          "downloadURL": "https://github.com/Caba314/galerybridge/releases/download/v1.3.9/GaleryBridge-v1.3.9.ipa",
+          "size": 6622562,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.3.8",
           "buildVersion": "29",
           "date": "2026-12-21",

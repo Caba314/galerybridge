@@ -2967,7 +2967,41 @@ class MainActivity : Activity() {
                 requestIgnoreBatteryOptimizations()
             })
         }
+        val brand = "${Build.MANUFACTURER} ${Build.BRAND}".uppercase(Locale.US)
+        if (brand.contains("HUAWEI") || brand.contains("HONOR")) {
+            card.addView(OledGlassUi.glassButton(
+                this,
+                L10n.t("Configurar inicio en Huawei / Honor", "Configure Huawei / Honor App Launch"),
+                OledGlassUi.ACCENT_CYAN,
+                OledGlassUi.BORDER_CYAN,
+            ) {
+                openHuaweiAppLaunchSettings()
+            })
+        }
         container.addView(card)
+    }
+
+    private fun openHuaweiAppLaunchSettings() {
+        val candidates = listOf(
+            Intent().setClassName(
+                "com.huawei.systemmanager",
+                "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity",
+            ),
+            Intent().setClassName(
+                "com.huawei.systemmanager",
+                "com.huawei.systemmanager.optimize.process.ProtectActivity",
+            ),
+            Intent().setClassName(
+                "com.huawei.systemmanager",
+                "com.huawei.systemmanager.appcontrol.activity.StartupAppControlActivity",
+            ),
+        )
+        for (intent in candidates) {
+            if (runCatching { startActivity(intent); true }.getOrDefault(false)) {
+                return
+            }
+        }
+        requestIgnoreBatteryOptimizations()
     }
 
     // MARK: - Actions & Services

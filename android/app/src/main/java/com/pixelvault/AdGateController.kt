@@ -59,9 +59,18 @@ object AdGateController {
             prefs.getString(KEY_PRO_VERIFIED_TOKEN, "") == token
     }
 
+    private fun hasGooglePlayServices(context: Context): Boolean {
+        return runCatching {
+            context.packageManager.getPackageInfo("com.google.android.gms", 0)
+            true
+        }.getOrDefault(false)
+    }
+
     fun maybeShowAppOpenAd(activity: Activity, store: PixelVaultStore) {
         if (isProActive(activity, store)) return
         if (ADMOB_APP_OPEN_AD_UNIT_ID.isBlank()) return
+        // Huawei HMS-only devices (EMUI / HarmonyOS without GMS) skip AdMob cleanly instead of crashing.
+        if (!hasGooglePlayServices(activity.applicationContext)) return
 
         val prefs = activity.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
@@ -70,27 +79,32 @@ object AdGateController {
 
         if (sdkInitialized.compareAndSet(false, true)) {
             runCatching { MobileAds.initialize(activity.applicationContext) {} }
+                .onFailure { sdkInitialized.set(false) }
         }
 
         if (!isLoading.compareAndSet(false, true)) return
 
-        val request = AdRequest.Builder().build()
-        AppOpenAd.load(
-            activity.applicationContext,
-            ADMOB_APP_OPEN_AD_UNIT_ID,
-            request,
-            object : AppOpenAd.AppOpenAdLoadCallback() {
-                override fun onAdLoaded(ad: AppOpenAd) {
-                    isLoading.set(false)
-                    if (activity.isFinishing || activity.isDestroyed || isProActive(activity, store)) return
-                    prefs.edit().putLong(KEY_LAST_SHOWN_MS, System.currentTimeMillis()).apply()
-                    ad.show(activity)
-                }
+        runCatching {
+            val request = AdRequest.Builder().build()
+            AppOpenAd.load(
+                activity.applicationContext,
+                ADMOB_APP_OPEN_AD_UNIT_ID,
+                request,
+                object : AppOpenAd.AppOpenAdLoadCallback() {
+                    override fun onAdLoaded(ad: AppOpenAd) {
+                        isLoading.set(false)
+                        if (activity.isFinishing || activity.isDestroyed || isProActive(activity, store)) return
+                        prefs.edit().putLong(KEY_LAST_SHOWN_MS, System.currentTimeMillis()).apply()
+                        runCatching { ad.show(activity) }
+                    }
 
-                override fun onAdFailedToLoad(error: LoadAdError) {
-                    isLoading.set(false)
-                }
-            },
-        )
+                    override fun onAdFailedToLoad(error: LoadAdError) {
+                        isLoading.set(false)
+                    }
+                },
+            )
+        }.onFailure {
+            isLoading.set(false)
+        }
     }
 }
