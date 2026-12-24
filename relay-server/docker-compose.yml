@@ -5,6 +5,8 @@ services:
     environment:
       PORT: "8080"
       RELAY_AUTH_SECRET: "${RELAY_AUTH_SECRET:?Set RELAY_AUTH_SECRET in .env}"
+      STRIPE_WEBHOOK_SECRET: "${STRIPE_WEBHOOK_SECRET:-}"
+      STRIPE_PORTAL_URL: "${STRIPE_PORTAL_URL:-}"
       MAX_BODY_MB: "36"
       MAX_TUNNELS: "2000"
       MAX_STREAMS_PER_PIXEL: "8"
