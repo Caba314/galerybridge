@@ -26,6 +26,15 @@
       ],
       "versions": [
         {
+          "version": "1.3.10",
+          "buildVersion": "31",
+          "date": "2026-12-24",
+          "localizedDescription": "Saves and displays your Pro subscription email automatically in Settings and pre-fills it when opening Stripe's Customer Portal for 2-tap subscription management & cancellation.",
+          "downloadURL": "https://github.com/Caba314/galerybridge/releases/download/v1.3.10/GaleryBridge-v1.3.10.ipa",
+          "size": 6626704,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.3.9",
           "buildVersion": "30",
           "date": "2026-12-23",

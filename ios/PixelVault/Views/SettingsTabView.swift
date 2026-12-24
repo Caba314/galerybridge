@@ -97,7 +97,10 @@ struct SettingsTabView: View {
                             .foregroundStyle(.cyan)
                         }
                     }
-                    if isProPlanActive, let portalURL = URL(string: "https://159-54-142-160.sslip.io/billing/portal") {
+                    if isProPlanActive, !engine.proAccountEmail.isEmpty {
+                        LabeledContent(L10n.t("Correo de suscripción", "Subscription email"), value: engine.proAccountEmail)
+                    }
+                    if isProPlanActive, let portalURL = billingPortalURL {
                         Link(destination: portalURL) {
                             HStack {
                                 Text(L10n.t("Gestionar suscripción / Facturas", "Manage subscription / Billing"))
@@ -162,6 +165,15 @@ struct SettingsTabView: View {
 
     private var isProPlanActive: Bool {
         engine.credentials?.isProPlanActive ?? false
+    }
+
+    private var billingPortalURL: URL? {
+        var comps = URLComponents(string: "https://159-54-142-160.sslip.io/billing/portal")
+        let email = engine.proAccountEmail.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !email.isEmpty {
+            comps?.queryItems = [URLQueryItem(name: "email", value: email)]
+        }
+        return comps?.url
     }
 
     private var pairedPixelSummary: String {

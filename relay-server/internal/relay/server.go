@@ -154,7 +154,7 @@ func (s *Server) handleLicenseStatus(w http.ResponseWriter, r *http.Request) {
 		if rec.BoundDeviceID != "" {
 			devicesUsed = 1
 		}
-		writeJSON(w, http.StatusOK, map[string]any{
+		respPayload := map[string]any{
 			"valid":       true,
 			"active":      true,
 			"plan":        rec.Plan,
@@ -162,7 +162,11 @@ func (s *Server) handleLicenseStatus(w http.ResponseWriter, r *http.Request) {
 			"devicesUsed": devicesUsed,
 			"maxDevices":  1,
 			"expiresAt":   rec.ExpiresAt.Format(time.RFC3339),
-		})
+		}
+		if email := rec.CustomerEmail(); email != "" {
+			respPayload["email"] = email
+		}
+		writeJSON(w, http.StatusOK, respPayload)
 		return
 	}
 	if errCode == "trial_already_used" || errCode == "license_already_in_use" || errCode == "device_limit_reached" || errCode == "device_category_limit_reached" {
@@ -474,7 +478,23 @@ func (s *Server) handleBillingPortal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if portalURL := strings.TrimSpace(s.cfg.StripePortalURL); portalURL != "" {
-		http.Redirect(w, r, portalURL, http.StatusFound)
+		email := strings.TrimSpace(r.URL.Query().Get("email"))
+		if email == "" {
+			if key := strings.TrimSpace(r.URL.Query().Get("key")); key != "" {
+				if rec, ok := s.licenses.Get(key); ok {
+					email = rec.CustomerEmail()
+				}
+			}
+		}
+		target := portalURL
+		if email != "" && strings.Contains(email, "@") {
+			sep := "?"
+			if strings.Contains(target, "?") {
+				sep = "&"
+			}
+			target = target + sep + "prefilled_email=" + url.QueryEscape(email)
+		}
+		http.Redirect(w, r, target, http.StatusFound)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

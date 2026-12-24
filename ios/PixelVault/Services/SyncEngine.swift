@@ -135,6 +135,7 @@ final class SyncEngine: ObservableObject {
     @Published private(set) var monthlyLimitBytes: Int64 = 45 * 1024 * 1024 * 1024
     @Published private(set) var receiverRetentionDays: Int = 2
     @Published private(set) var isUpdatingRetention: Bool = false
+    @Published private(set) var proAccountEmail: String = UserDefaults.standard.string(forKey: "pixelvault.pro_account_email") ?? ""
     @Published var includeLivePhotoVideos: Bool {
         didSet {
             UserDefaults.standard.set(includeLivePhotoVideos, forKey: Self.includeLivePhotoVideosKey)
@@ -1082,6 +1083,10 @@ final class SyncEngine: ObservableObject {
             if let used = health.monthlyUsedBytes { monthlyUsedBytes = max(0, used) }
             if let limit = health.monthlyLimitBytes, limit > 0 { monthlyLimitBytes = limit }
             if let days = health.retentionDays, (1...90).contains(days) { receiverRetentionDays = days }
+            if let email = health.proEmail?.trimmingCharacters(in: .whitespacesAndNewlines), !email.isEmpty {
+                proAccountEmail = email
+                UserDefaults.standard.set(email, forKey: "pixelvault.pro_account_email")
+            }
 
             guard let fingerprint = tlsSession.observedFingerprintHex else {
                 lastError = "No se pudo verificar el certificado TLS del receptor."
@@ -1390,6 +1395,8 @@ final class SyncEngine: ObservableObject {
         monthlyUsedBytes = 0
         monthlyLimitBytes = 45 * 1024 * 1024 * 1024
         receiverRetentionDays = 2
+        proAccountEmail = ""
+        UserDefaults.standard.removeObject(forKey: "pixelvault.pro_account_email")
         lastError = nil
         statusMessage = "Emparejamiento eliminado de este iPhone."
         publishWidgetSnapshot(forceTimelineReload: true)
@@ -1970,6 +1977,10 @@ final class SyncEngine: ObservableObject {
                 if let used = health.monthlyUsedBytes { self.monthlyUsedBytes = max(0, used) }
                 if let limit = health.monthlyLimitBytes, limit > 0 { self.monthlyLimitBytes = limit }
                 if let days = health.retentionDays, (1...90).contains(days) { self.receiverRetentionDays = days }
+                if let email = health.proEmail?.trimmingCharacters(in: .whitespacesAndNewlines), !email.isEmpty {
+                    self.proAccountEmail = email
+                    UserDefaults.standard.set(email, forKey: "pixelvault.pro_account_email")
+                }
                 let trimmedAlias = health.alias?.trimmingCharacters(in: .whitespacesAndNewlines)
                 let resolvedAlias = (trimmedAlias?.isEmpty == false) ? trimmedAlias : candidate.alias
                 let trimmedTailscale = health.tailscaleIp?.trimmingCharacters(in: .whitespacesAndNewlines)

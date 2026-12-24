@@ -309,6 +309,9 @@ class HttpProtocolServer(
                 .put("monthlyLimitBytes", MonthlyTransferQuota.MONTHLY_LIMIT_BYTES)
                 .put("retentionDays", store.getRetentionDays())
                 .put("port", boundPort)
+            AdGateController.getProEmail(context).takeIf { it.isNotBlank() }?.let {
+                payload.put("proEmail", it)
+            }
             routes.lanIp?.let { payload.put("lanIp", it) }
             routes.tailscaleIp?.let { payload.put("tailscaleIp", it) }
             val keepAlive = allowKeepAlive && drained

@@ -27,6 +27,7 @@ object AdGateController {
     private const val KEY_LAST_SHOWN_MS = "last_app_open_ad_ms"
     private const val KEY_PRO_VERIFIED = "pro_verified"
     private const val KEY_PRO_VERIFIED_TOKEN = "pro_verified_token"
+    private const val KEY_PRO_EMAIL = "pro_email"
     private const val MIN_INTERVAL_MS = 30L * 60L * 1000L // 30 minutes
 
     const val ADMOB_APP_OPEN_AD_UNIT_ID: String = "ca-app-pub-7554499920099394/3875622550"
@@ -43,12 +44,25 @@ object AdGateController {
         return "and-" + digest.take(12).joinToString("") { "%02x".format(it) }
     }
 
-    fun setProVerified(context: Context, token: String, verified: Boolean) {
+    fun setProVerified(context: Context, token: String, verified: Boolean, email: String? = null) {
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit()
+        val editor = prefs.edit()
             .putBoolean(KEY_PRO_VERIFIED, verified)
             .putString(KEY_PRO_VERIFIED_TOKEN, if (verified) token.trim() else "")
-            .apply()
+        if (!verified) {
+            editor.remove(KEY_PRO_EMAIL)
+        } else if (!email.isNullOrBlank()) {
+            editor.putString(KEY_PRO_EMAIL, email.trim())
+        }
+        editor.apply()
+    }
+
+    fun getProEmail(context: Context): String {
+        return context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_PRO_EMAIL, "")
+            .orEmpty()
+            .trim()
     }
 
     fun isProActive(context: Context, store: PixelVaultStore): Boolean {

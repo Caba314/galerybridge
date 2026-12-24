@@ -761,8 +761,13 @@ class MainActivity : Activity() {
                         "This license key is already bound to another device.",
                     )
                 } else if (code == 200) {
-                    val active = runCatching { org.json.JSONObject(body).optBoolean("active", true) }.getOrDefault(true)
+                    val jsonObj = runCatching { org.json.JSONObject(body) }.getOrNull()
+                    val active = jsonObj?.optBoolean("active", true) ?: true
+                    val email = jsonObj?.optString("email", "").orEmpty().trim()
                     if (active) {
+                        if (email.isNotBlank()) {
+                            AdGateController.setProVerified(this@MainActivity, key, true, email)
+                        }
                         true to null
                     } else {
                         false to L10n.t("Esta licencia no está activa o venció.", "This license is inactive or expired.")
@@ -2093,7 +2098,7 @@ class MainActivity : Activity() {
                 val deviceId = persistentDeviceFingerprint()
                 val deviceType = persistentDeviceType()
                 ioExecutor.execute {
-                    val ok = runCatching {
+                    val (ok, fetchedEmail) = runCatching {
                         val req = okhttp3.Request.Builder()
                             .url("$relayBase/v1/license/status")
                             .header("X-Relay-Token", rawKey)
@@ -2101,12 +2106,16 @@ class MainActivity : Activity() {
                             .header("X-Device-Type", deviceType)
                             .get()
                             .build()
-                        okhttp3.OkHttpClient().newCall(req).execute().use { it.isSuccessful }
-                    }.getOrDefault(false)
+                        okhttp3.OkHttpClient().newCall(req).execute().use { resp ->
+                            val respBody = resp.body?.string().orEmpty()
+                            val em = runCatching { org.json.JSONObject(respBody).optString("email", "") }.getOrDefault("")
+                            resp.isSuccessful to em
+                        }
+                    }.getOrDefault(false to "")
                     mainHandler.post {
                         if (isFinishing || isDestroyed) return@post
                         if (ok) {
-                            AdGateController.setProVerified(this@MainActivity, rawKey, true)
+                            AdGateController.setProVerified(this@MainActivity, rawKey, true, fetchedEmail)
                             draftRelayUrl = relayBase
                             draftRelayToken = rawKey
                             receiverStore.updateRelayConfig(relayBase, rawKey)
@@ -2143,6 +2152,15 @@ class MainActivity : Activity() {
                 }
             })
         } else {
+            val savedProEmail = AdGateController.getProEmail(this)
+            if (savedProEmail.isNotBlank()) {
+                proCard.addView(OledGlassUi.bodyText(
+                    this,
+                    L10n.t("Correo de suscripción: $savedProEmail", "Subscription email: $savedProEmail"),
+                    OledGlassUi.TEXT_SECONDARY,
+                    12.5f,
+                ))
+            }
             proCard.addView(OledGlassUi.glassButton(
                 this,
                 L10n.t("Configurar conexión remota (Relay / Tailscale)", "Configure remote access (Relay / Tailscale)"),
@@ -2157,8 +2175,16 @@ class MainActivity : Activity() {
                 OledGlassUi.TEXT_PRIMARY,
                 OledGlassUi.BORDER_SUBTLE,
             ) {
+                val portalUri = Uri.parse("https://159-54-142-160.sslip.io/billing/portal").buildUpon().apply {
+                    if (savedProEmail.isNotBlank()) {
+                        appendQueryParameter("email", savedProEmail)
+                    } else {
+                        val tk = receiverStore.getRelayToken().trim()
+                        if (tk.isNotBlank()) appendQueryParameter("key", tk)
+                    }
+                }.build()
                 runCatching {
-                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://159-54-142-160.sslip.io/billing/portal")))
+                    startActivity(Intent(Intent.ACTION_VIEW, portalUri))
                 }
             })
         }

@@ -18,6 +18,7 @@ const licenseAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" // avoids 0/O/1/I con
 type LicenseRecord struct {
 	Key            string            `json:"key"`
 	Plan           string            `json:"plan"` // "monthly", "yearly", "founder"
+	Email          string            `json:"email,omitempty"`
 	Note           string            `json:"note,omitempty"`
 	SessionID      string            `json:"sessionId,omitempty"`
 	SubscriptionID string            `json:"subscriptionId,omitempty"`
@@ -202,6 +203,29 @@ func (s *LicenseStore) Validate(token string, now time.Time) (LicenseRecord, boo
 	return rec, true
 }
 
+// CustomerEmail returns the Stripe customer email associated with this license, if any.
+func (r LicenseRecord) CustomerEmail() string {
+	if e := strings.TrimSpace(r.Email); e != "" && strings.Contains(e, "@") {
+		return e
+	}
+	if n := strings.TrimSpace(r.Note); n != "" && strings.Contains(n, "@") && !strings.ContainsAny(n, " \t\r\n") {
+		return n
+	}
+	return ""
+}
+
+// Get looks up a license record by its normalized key.
+func (s *LicenseStore) Get(key string) (LicenseRecord, bool) {
+	if s == nil {
+		return LicenseRecord{}, false
+	}
+	k := normalizeLicenseKey(key)
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	rec, ok := s.items[k]
+	return rec, ok
+}
+
 // Revoke disables an existing Pro license key.
 func (s *LicenseStore) Revoke(key string) bool {
 	if s == nil {
@@ -316,10 +340,16 @@ func (s *LicenseStore) CreateOrGetForSession(sessionID, subscriptionID, plan str
 		return LicenseRecord{}, err
 	}
 	now := time.Now().UTC()
+	cleanNote := strings.TrimSpace(note)
+	emailField := ""
+	if strings.Contains(cleanNote, "@") && !strings.ContainsAny(cleanNote, " \t\r\n") {
+		emailField = cleanNote
+	}
 	rec := LicenseRecord{
 		Key:            key,
 		Plan:           cleanPlan,
-		Note:           strings.TrimSpace(note),
+		Email:          emailField,
+		Note:           cleanNote,
 		SessionID:      sid,
 		SubscriptionID: subID,
 		IsTrial:        isTrial,
