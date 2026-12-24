@@ -262,12 +262,25 @@
           <a class="btn btn-secondary" href="https://github.com/Caba314/galerybridge/releases/latest/download/GaleryBridge-v1.3.9.ipa" data-i18n="btn_ios">
             iOS (.ipa · AltStore / SideStore)
           </a>
-          <a class="btn btn-secondary" href="sidestore://source?url=https://caba314.github.io/galerybridge/altstore-source.json" style="border-color: rgba(56, 189, 248, 0.45); color: var(--accent);">
+          <button type="button" id="btnSideStore" class="btn btn-secondary" style="border-color: rgba(56, 189, 248, 0.45); color: var(--accent); cursor: pointer;">
             + SideStore Source
-          </a>
-          <a class="btn btn-secondary" href="altstore://source?url=https://caba314.github.io/galerybridge/altstore-source.json">
+          </button>
+          <button type="button" id="btnAltStore" class="btn btn-secondary" style="cursor: pointer;">
             + AltStore Source
-          </a>
+          </button>
+        </div>
+        <div id="sourceHelper" style="display: none; max-width: 560px; margin: 16px auto 0; padding: 16px 18px; border-radius: 16px; background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(56, 189, 248, 0.35); text-align: left;">
+          <p id="sourceHelperMsg" style="margin: 0 0 10px; font-size: 0.9rem; color: var(--text);"></p>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+            <code style="flex: 1; min-width: 220px; padding: 8px 10px; border-radius: 10px; background: rgba(2, 6, 23, 0.9); border: 1px solid rgba(148, 163, 184, 0.2); font-size: 0.78rem; color: #38bdf8; word-break: break-all;">https://caba314.github.io/galerybridge/altstore-source.json</code>
+            <button type="button" id="btnCopySource" class="btn btn-secondary" style="padding: 8px 14px; font-size: 0.82rem; cursor: pointer;" data-i18n="copy_source">Copy URL</button>
+          </div>
+          <p style="margin: 10px 0 0; font-size: 0.8rem; color: var(--muted);">
+            <span id="sourceHelperSub"></span>
+            <a id="sourceAppLink" href="https://sidestore.io" target="_blank" rel="noopener" style="color: #38bdf8; text-decoration: underline;">sidestore.io</a>
+            ·
+            <a href="https://caba314.github.io/galerybridge/altstore-source.json" target="_blank" rel="noopener" style="color: var(--muted); text-decoration: underline;">JSON</a>
+          </p>
         </div>
         <p class="version-note" data-i18n="version_note">
           Android 8.0+ (Receiver & Sender) · iOS 17+ · Bit-for-bit SHA-256 verification
@@ -390,6 +403,8 @@
         footer_privacy: "Política de Privacidad",
         footer_terms: "Términos de Servicio",
         footer_oss: "Licencias Open Source",
+        copy_source: "Copiar enlace",
+        copied_source: "¡Copiado!",
         shots: ["assets/screenshot-1-inicio.png", "assets/screenshot-2-vincular.png", "assets/screenshot-3-ajustes.png"],
         toggle: "EN"
       },
@@ -430,6 +445,8 @@
         footer_privacy: "Privacy Policy",
         footer_terms: "Terms of Service",
         footer_oss: "Open Source Licenses",
+        copy_source: "Copy URL",
+        copied_source: "Copied!",
         shots: ["assets/screenshot-1-home-en.png", "assets/screenshot-2-pair-en.png", "assets/screenshot-3-settings-en.png"],
         toggle: "ES"
       }
@@ -462,6 +479,40 @@
     document.getElementById("langToggle").addEventListener("click", () => {
       currentLang = currentLang === "es" ? "en" : "es";
       applyLang(currentLang);
+    });
+
+    const SOURCE_URL = "https://caba314.github.io/galerybridge/altstore-source.json";
+    function openStoreSource(store) {
+      const isSide = store === "sidestore";
+      const schemeUrl = (isSide ? "sidestore://source?url=" : "altstore://source?url=") + SOURCE_URL;
+      const helper = document.getElementById("sourceHelper");
+      const msg = document.getElementById("sourceHelperMsg");
+      const sub = document.getElementById("sourceHelperSub");
+      const link = document.getElementById("sourceAppLink");
+      const storeName = isSide ? "SideStore" : "AltStore";
+      msg.textContent = currentLang === "es"
+        ? `Si tienes ${storeName} instalado en tu iPhone/iPad, se abrirá automáticamente. Si no se abrió, copia este enlace y agrégalo en ${storeName} → Sources → «+»:`
+        : `If ${storeName} is installed on your iPhone/iPad, it will open automatically. Otherwise, copy this URL and add it in ${storeName} → Sources → "+":`;
+      sub.textContent = currentLang === "es"
+        ? `¿Aún no tienes ${storeName}? Instálalo primero en `
+        : `Don't have ${storeName} yet? Install it first at `;
+      link.href = isSide ? "https://sidestore.io" : "https://altstore.io";
+      link.textContent = isSide ? "sidestore.io" : "altstore.io";
+      helper.style.display = "block";
+      try { navigator.clipboard.writeText(SOURCE_URL); } catch (_) {}
+      window.location.href = schemeUrl;
+    }
+
+    document.getElementById("btnSideStore").addEventListener("click", () => openStoreSource("sidestore"));
+    document.getElementById("btnAltStore").addEventListener("click", () => openStoreSource("altstore"));
+    document.getElementById("btnCopySource").addEventListener("click", () => {
+      const btn = document.getElementById("btnCopySource");
+      const t = DICT[currentLang] || DICT.en;
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(SOURCE_URL).catch(() => {});
+      }
+      btn.textContent = t.copied_source;
+      setTimeout(() => { btn.textContent = t.copy_source; }, 2000);
     });
   </script>
 </body>
