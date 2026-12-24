@@ -29,6 +29,15 @@ releases/
 *.apk
 *.aab
 *.ipa
+*.hap
+*.app
+*.p7b
+*.cer
+*.csr
+.hvigor/
+**/.hvigor/
+oh_modules/
+**/oh_modules/
 
 # Legacy unused folder
 android-sender/

@@ -1,0 +1,10 @@
+{
+  "app": {
+    "bundleName": "com.galerybridge.harmony",
+    "vendor": "galerybridge",
+    "versionCode": 1031100,
+    "versionName": "1.3.11",
+    "icon": "$media:app_icon",
+    "label": "$string:app_name"
+  }
+}

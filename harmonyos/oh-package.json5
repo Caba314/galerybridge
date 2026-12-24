@@ -1,0 +1,6 @@
+{
+  "modelVersion": "6.0.0",
+  "description": "GaleryBridge native HarmonyOS NEXT (ArkTS) client.",
+  "dependencies": {},
+  "devDependencies": {}
+}

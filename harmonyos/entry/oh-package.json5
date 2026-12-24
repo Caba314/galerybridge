@@ -1,0 +1,9 @@
+{
+  "name": "entry",
+  "version": "1.3.11",
+  "description": "GaleryBridge HarmonyOS NEXT entry module.",
+  "main": "",
+  "author": "GaleryBridge",
+  "license": "MIT",
+  "dependencies": {}
+}

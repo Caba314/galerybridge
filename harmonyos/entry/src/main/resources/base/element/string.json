@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "GaleryBridge HarmonyOS NEXT"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "GaleryBridge Encrypted Photo Bridge"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "GaleryBridge"
+    }
+  ]
+}
