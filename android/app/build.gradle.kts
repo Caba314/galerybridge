@@ -22,8 +22,8 @@ android {
         applicationId = "com.galerybridge.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 31
-        versionName = "1.3.10"
+        versionCode = 32
+        versionName = "1.3.11"
     }
 
     buildFeatures {
@@ -61,6 +61,15 @@ android {
             resValue("string", "app_name", "GaleryBridge")
             buildConfigField("int", "DEFAULT_PORT", "8443")
             buildConfigField("String", "VAULT_BASE_FOLDER", "\"Pictures/GaleryBridge\"")
+            buildConfigField("boolean", "IS_PLAY_STORE", "false")
+        }
+        create("playStore") {
+            dimension = "slot"
+            applicationId = "com.galerybridge.app"
+            resValue("string", "app_name", "GaleryBridge")
+            buildConfigField("int", "DEFAULT_PORT", "8443")
+            buildConfigField("String", "VAULT_BASE_FOLDER", "\"Pictures/GaleryBridge\"")
+            buildConfigField("boolean", "IS_PLAY_STORE", "true")
         }
         create("clone3") {
             dimension = "slot"
@@ -68,6 +77,7 @@ android {
             resValue("string", "app_name", "GaleryBridge 3")
             buildConfigField("int", "DEFAULT_PORT", "8445")
             buildConfigField("String", "VAULT_BASE_FOLDER", "\"Pictures/GaleryBridge_U3\"")
+            buildConfigField("boolean", "IS_PLAY_STORE", "false")
         }
     }
 

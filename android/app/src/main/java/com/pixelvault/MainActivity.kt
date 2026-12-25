@@ -210,6 +210,7 @@ class MainActivity : Activity() {
     }
 
     private fun checkForAppUpdate() {
+        if (BuildConfig.IS_PLAY_STORE) return
         UpdateChecker.checkForUpdate(this) { info ->
             if (isFinishing || isDestroyed) return@checkForUpdate
             val notesBlock = if (info.releaseNotes.isNotBlank()) "\n\n${info.releaseNotes}" else ""
@@ -1006,10 +1007,17 @@ class MainActivity : Activity() {
                 if (onboardingAwaitingProVerification) {
                     card.addView(OledGlassUi.bodyText(
                         this,
-                        L10n.t(
-                            "Completa tu pago en Stripe. Al terminar recibirás tu clave de licencia (GB-XXXX-XXXX-XXXX) en pantalla — ingrésala aquí para confirmar tu pago y continuar.",
-                            "Complete your checkout in Stripe. Once finished, you'll receive your license key (GB-XXXX-XXXX-XXXX) — enter it below to verify payment and continue.",
-                        ),
+                        if (BuildConfig.IS_PLAY_STORE) {
+                            L10n.t(
+                                "Ingresa tu clave de servicio GaleryBridge (GB-XXXX-XXXX-XXXX) para activar el acceso remoto cifrado 24/7.",
+                                "Enter your GaleryBridge service key (GB-XXXX-XXXX-XXXX) to activate 24/7 encrypted remote access.",
+                            )
+                        } else {
+                            L10n.t(
+                                "Completa tu pago en Stripe. Al terminar recibirás tu clave de licencia (GB-XXXX-XXXX-XXXX) en pantalla — ingrésala aquí para confirmar tu pago y continuar.",
+                                "Complete your checkout in Stripe. Once finished, you'll receive your license key (GB-XXXX-XXXX-XXXX) — enter it below to verify payment and continue.",
+                            )
+                        },
                         OledGlassUi.TEXT_SECONDARY,
                         14f,
                     ))
@@ -1041,14 +1049,16 @@ class MainActivity : Activity() {
                             verifyOnboardingProLicense(keyInput.text.toString())
                         }
                     })
-                    card.addView(OledGlassUi.glassButton(this, L10n.t("Reabrir pago en Stripe", "Reopen Stripe checkout")) {
-                        val stripeUrl = if (onboardingSelectedPlan == 1) {
-                            "https://buy.stripe.com/3cIcN5cjHcep0zE5145EY01"
-                        } else {
-                            "https://buy.stripe.com/14AbJ11F31zL3LQ8dg5EY00"
-                        }
-                        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(stripeUrl))) }
-                    })
+                    if (!BuildConfig.IS_PLAY_STORE) {
+                        card.addView(OledGlassUi.glassButton(this, L10n.t("Reabrir pago en Stripe", "Reopen Stripe checkout")) {
+                            val stripeUrl = if (onboardingSelectedPlan == 1) {
+                                "https://buy.stripe.com/3cIcN5cjHcep0zE5145EY01"
+                            } else {
+                                "https://buy.stripe.com/14AbJ11F31zL3LQ8dg5EY00"
+                            }
+                            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(stripeUrl))) }
+                        })
+                    }
                     card.addView(OledGlassUi.glassButton(this, L10n.t("Cambiar de plan", "Change plan")) {
                         onboardingAwaitingProVerification = false
                         onboardingLicenseError = null
@@ -1066,29 +1076,44 @@ class MainActivity : Activity() {
                     ))
 
                     data class PlanRow(val id: Int, val title: String, val price: String, val detail: String, val accent: Int)
-                    val plans = listOf(
-                        PlanRow(
-                            0,
-                            L10n.t("Pro Anual · Ahorra 16%", "Pro Yearly · Save 16%"),
-                            L10n.t("$14.99 / año", "$14.99 / yr"),
-                            L10n.t("1 receptor + emisores ilimitados · 24/7 en segundo plano · Máx. 45 GB/mes (expansible con Tailscale) · Sin anuncios", "1 receiver + unlimited senders · 24/7 background · Max 45 GB/mo (expandable via Tailscale) · Ad-free"),
-                            OledGlassUi.ACCENT_GREEN,
-                        ),
-                        PlanRow(
-                            1,
-                            L10n.t("Pro Mensual", "Pro Monthly"),
-                            L10n.t("$1.49 / mes", "$1.49 / mo"),
-                            L10n.t("1 receptor + emisores ilimitados · 24/7 en segundo plano · Máx. 45 GB/mes (expansible con Tailscale) · Sin anuncios", "1 receiver + unlimited senders · 24/7 background · Max 45 GB/mo (expandable via Tailscale) · Ad-free"),
-                            OledGlassUi.ACCENT_GREEN,
-                        ),
-                        PlanRow(
-                            2,
-                            L10n.t("Plan Gratis", "Free Plan"),
-                            "$0",
-                            L10n.t("1 receptor + máx. 2 emisores · Máx. 45 GB/mes · Wi-Fi local con ambos dispositivos abiertos · Con anuncios al abrir", "1 receiver + max 2 senders · Max 45 GB/mo · Local Wi-Fi while both devices stay open · App-open ads"),
-                            OledGlassUi.ACCENT_CYAN,
-                        ),
-                    )
+                    if (BuildConfig.IS_PLAY_STORE && onboardingSelectedPlan != 2) {
+                        onboardingSelectedPlan = 2
+                    }
+                    val plans = if (BuildConfig.IS_PLAY_STORE) {
+                        listOf(
+                            PlanRow(
+                                2,
+                                L10n.t("Comenzar gratis", "Start for free"),
+                                "",
+                                L10n.t("1 receptor + máx. 2 emisores · Máx. 45 GB/mes · Wi-Fi local · Con anuncios al abrir", "1 receiver + max 2 senders · Max 45 GB/mo · Local Wi-Fi · App-open ads"),
+                                OledGlassUi.ACCENT_CYAN,
+                            ),
+                        )
+                    } else {
+                        listOf(
+                            PlanRow(
+                                0,
+                                L10n.t("Pro Anual · Ahorra 16%", "Pro Yearly · Save 16%"),
+                                L10n.t("$14.99 / año", "$14.99 / yr"),
+                                L10n.t("1 receptor + emisores ilimitados · 24/7 en segundo plano · Máx. 45 GB/mes (expansible con Tailscale) · Sin anuncios", "1 receiver + unlimited senders · 24/7 background · Max 45 GB/mo (expandable via Tailscale) · Ad-free"),
+                                OledGlassUi.ACCENT_GREEN,
+                            ),
+                            PlanRow(
+                                1,
+                                L10n.t("Pro Mensual", "Pro Monthly"),
+                                L10n.t("$1.49 / mes", "$1.49 / mo"),
+                                L10n.t("1 receptor + emisores ilimitados · 24/7 en segundo plano · Máx. 45 GB/mes (expansible con Tailscale) · Sin anuncios", "1 receiver + unlimited senders · 24/7 background · Max 45 GB/mo (expandable via Tailscale) · Ad-free"),
+                                OledGlassUi.ACCENT_GREEN,
+                            ),
+                            PlanRow(
+                                2,
+                                L10n.t("Plan Gratis", "Free Plan"),
+                                "$0",
+                                L10n.t("1 receptor + máx. 2 emisores · Máx. 45 GB/mes · Wi-Fi local con ambos dispositivos abiertos · Con anuncios al abrir", "1 receiver + max 2 senders · Max 45 GB/mo · Local Wi-Fi while both devices stay open · App-open ads"),
+                                OledGlassUi.ACCENT_CYAN,
+                            ),
+                        )
+                    }
 
                     for (plan in plans) {
                         val isSelected = onboardingSelectedPlan == plan.id
@@ -2141,16 +2166,18 @@ class MainActivity : Activity() {
                     }
                 }
             })
-            proCard.addView(OledGlassUi.glassButton(
-                this,
-                L10n.t("Obtener GaleryBridge Pro ($1.49/mes)", "Get GaleryBridge Pro ($1.49/mo)"),
-                OledGlassUi.ACCENT_CYAN,
-                OledGlassUi.BORDER_CYAN,
-            ) {
-                runCatching {
-                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://caba314.github.io/galerybridge/#planes")))
-                }
-            })
+            if (!BuildConfig.IS_PLAY_STORE) {
+                proCard.addView(OledGlassUi.glassButton(
+                    this,
+                    L10n.t("Obtener GaleryBridge Pro ($1.49/mes)", "Get GaleryBridge Pro ($1.49/mo)"),
+                    OledGlassUi.ACCENT_CYAN,
+                    OledGlassUi.BORDER_CYAN,
+                ) {
+                    runCatching {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://caba314.github.io/galerybridge/#planes")))
+                    }
+                })
+            }
         } else {
             val savedProEmail = AdGateController.getProEmail(this)
             if (savedProEmail.isNotBlank()) {
