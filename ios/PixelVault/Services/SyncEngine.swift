@@ -750,6 +750,7 @@ final class SyncEngine: ObservableObject {
         isHandlingWidgetTrigger = true
         defer { isHandlingWidgetTrigger = false }
         _ = WidgetSnapshotStore.consumePendingWidgetTrigger()
+        lastAutoDeleteDeclinedAssetIds.removeAll()
 
         authorizationStatus = PHPhotoLibrary.authorizationStatus(for: .readWrite)
         credentials = KeychainStore.load()
@@ -828,6 +829,7 @@ final class SyncEngine: ObservableObject {
                 routeLabel: activeEndpoint?.routeKind.rawValue ?? L10n.t("Completado", "Complete"),
                 errorMessage: nil
             )
+            await triggerAutoDeletePromptIfNeeded()
             return
         }
 
@@ -1549,7 +1551,7 @@ final class SyncEngine: ObservableObject {
         defer { isAutoDeletePromptInFlight = false }
 
         let deleted = await deleteVerifiedFromIPhone(assetIds: eligibleIds)
-        if !deleted {
+        if !deleted && UIApplication.shared.applicationState == .active {
             lastAutoDeleteDeclinedAssetIds.formUnion(eligibleIds)
         }
     }
