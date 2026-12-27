@@ -3,40 +3,146 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Términos de Servicio — GaleryBridge</title>
+  <title>Términos y Condiciones — GaleryBridge</title>
+  <meta name="description" content="Términos y Condiciones de Uso de GaleryBridge." />
+  <link rel="icon" type="image/png" href="assets/icon-512x512.png" />
   <style>
-    :root { --bg:#000; --card:rgba(255,255,255,.04); --border:rgba(255,255,255,.11); --text:#f5f5f7; --muted:#9a9aa3; --accent:#38bdf8; }
+    :root { --bg:#000000; --card:rgba(255,255,255,.04); --border:rgba(255,255,255,.14); --text:#f5f5f7; --muted:#b5b5c0; --accent:#38bdf8; }
     * { box-sizing:border-box; margin:0; padding:0; }
-    body { font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); line-height:1.65; }
-    .wrap { max-width:720px; margin:0 auto; padding:44px 24px 64px; }
-    a { color:var(--accent); text-decoration:none; }
-    a:hover { text-decoration:underline; }
-    .back { display:inline-block; margin-bottom:28px; font-size:.9rem; }
+    body { font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); line-height:1.68; }
+    .skip-link { position:absolute; left:-9999px; top:12px; background:#fff; color:#000; padding:10px 16px; border-radius:10px; font-weight:700; z-index:100; }
+    .skip-link:focus { left:16px; }
+    .wrap { max-width:760px; margin:0 auto; padding:40px 24px 72px; }
+    a { color:var(--accent); text-decoration:underline; text-underline-offset:3px; }
+    a:hover { color:#7dd3fc; }
+    a:focus-visible, button:focus-visible { outline:3px solid var(--accent); outline-offset:3px; border-radius:6px; }
+    .top-bar { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:28px; flex-wrap:wrap; }
+    .back { font-size:.92rem; text-decoration:none; }
+    .back:hover { text-decoration:underline; }
+    .lang-btn { background:var(--card); color:var(--text); border:1px solid var(--border); border-radius:999px; padding:6px 14px; font-size:.82rem; font-weight:600; cursor:pointer; }
     h1 { font-size:2rem; letter-spacing:-.02em; margin-bottom:8px; }
-    .date { color:var(--muted); font-size:.88rem; margin-bottom:28px; }
-    h2 { font-size:1.1rem; margin:26px 0 8px; }
-    p, li { color:var(--muted); font-size:.95rem; margin-bottom:10px; }
-    ul { padding-left:20px; }
+    .date { color:var(--muted); font-size:.9rem; margin-bottom:24px; }
+    h2 { font-size:1.12rem; margin:28px 0 10px; color:var(--text); }
+    p, li { color:var(--muted); font-size:.96rem; margin-bottom:10px; }
+    ul { padding-left:20px; margin-bottom:10px; }
     strong { color:var(--text); }
+    .box { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:16px 18px; margin:18px 0; }
+    footer { margin-top:44px; padding-top:20px; border-top:1px solid var(--border); font-size:.86rem; color:var(--muted); display:flex; flex-wrap:wrap; gap:14px; justify-content:space-between; }
+    .hidden { display:none; }
   </style>
 </head>
 <body>
+  <a class="skip-link" href="#main-content">Saltar al contenido principal / Skip to main content</a>
   <div class="wrap">
-    <a class="back" href="./">← Volver a GaleryBridge</a>
-    <h1>Términos de Servicio</h1>
-    <p class="date">Última actualización: 2026</p>
+    <header class="top-bar">
+      <a class="back" href="./" id="backLink">← Volver a GaleryBridge</a>
+      <button id="langToggle" class="lang-btn" type="button" aria-label="Cambiar idioma / Switch language">EN</button>
+    </header>
 
-    <h2>1. Naturaleza del software</h2>
-    <p><strong>GaleryBridge</strong> es una aplicación independiente para transferir archivos multimedia entre dispositivos propiedad del usuario. No está afiliada, patrocinada ni avalada por Apple Inc. ni Google LLC.</p>
+    <main id="main-content">
+      <article id="lang-es">
+        <h1>Términos y Condiciones de Servicio</h1>
+        <p class="date">Última actualización: 27 de diciembre de 2026</p>
 
-    <h2>2. Uso responsable</h2>
-    <ul>
-      <li>Eres el único responsable del contenido que transfieres y de cumplir con los términos de cualquier servicio de almacenamiento o galería que utilices en tus dispositivos.</li>
-      <li>Antes de activar el borrado automático o manual de copias locales, verifica siempre que tus archivos se encuentren respaldados correctamente.</li>
-    </ul>
+        <div class="box">
+          <p style="margin-bottom:0;"><strong>Titular del software:</strong> Arturo Antonio Caballero Morales (<strong>GaleryBridge</strong>) · México<br />
+          <strong>Contacto oficial:</strong> <a href="mailto:artcaba99@gmail.com">artcaba99@gmail.com</a></p>
+        </div>
 
-    <h2>3. Disponibilidad y garantía</h2>
-    <p>El software y el servidor Relay opcional se proporcionan "tal cual" (<em>AS IS</em>), sin garantías explícitas ni implícitas de disponibilidad ininterrumpida. En ningún caso el autor será responsable por pérdida de datos derivada de fallos de hardware, red o configuraciones del dispositivo.</p>
+        <h2>1. Naturaleza del software e independencia de marcas</h2>
+        <p><strong>GaleryBridge</strong> es una aplicación independiente para transferir archivos multimedia entre dispositivos propiedad del usuario. No ofrecemos alojamiento ni almacenamiento en la nube de fotos o videos. GaleryBridge <strong>no está afiliada, patrocinada ni avalada</strong> por Apple Inc. (iPhone, iPad, iOS), Google LLC (Android, Google Play), Huawei Technologies Co., Ltd. (EMUI, HarmonyOS, AppGallery), Tailscale Inc., Stripe Inc., ni AltStore/SideStore. Todas las marcas registradas pertenecen a sus respectivos propietarios.</p>
+
+        <h2>2. Planes, límites de uso y suscripciones Pro</h2>
+        <ul>
+          <li><strong>Plan Gratuito:</strong> Permite 1 dispositivo receptor y hasta 2 dispositivos emisores por Wi-Fi local, con anuncios ocasionales de apertura.</li>
+          <li><strong>GaleryBridge Pro (Mensual / Anual):</strong> Permite 1 dispositivo receptor con emisores ilimitados, respaldo en segundo plano 24/7, Relay cifrado E2EE y cero anuncios.</li>
+          <li><strong>Límite mensual del Relay en la nube:</strong> Tanto el plan gratuito como el plan Pro cuentan con un máximo de <strong>45 GB al mes</strong> por usuario a través del servidor Relay en la nube. El tráfico directo en tu red Wi-Fi local o mediante tu propia red <strong>Tailscale</strong> no está sujeto a este límite mensual.</li>
+          <li><strong>Renovación y cancelación:</strong> Las suscripciones contratadas vía Stripe se renuevan automáticamente al finalizar cada periodo (mensual o anual) salvo que canceles antes de la fecha de renovación desde el <a href="https://159-54-142-160.sslip.io/billing/portal" target="_blank" rel="noopener">Portal de Facturación de Stripe</a> o desde Ajustes de la app. Consulta nuestra <a href="refunds.html">Política de Reembolsos y Cancelaciones</a>.</li>
+        </ul>
+
+        <h2>3. Uso responsable y política de uso aceptable</h2>
+        <ul>
+          <li>Eres el único responsable del contenido que transfieres y de cumplir con los términos de cualquier servicio o galería que utilices en tus dispositivos.</li>
+          <li>Queda prohibido utilizar el servidor Relay para transmitir contenido ilegal, malware, abusar de la infraestructura o intentar eludir controles de cuota o licencia. Podemos suspender claves de licencia en caso de abuso demostrado.</li>
+          <li><strong>Verificación antes de borrar:</strong> Antes de confirmar la eliminación manual o automática de fotos y videos en tu dispositivo emisor o receptor, verifica siempre que tus archivos se encuentren respaldados correctamente.</li>
+        </ul>
+
+        <h2>4. Disponibilidad y limitación de responsabilidad</h2>
+        <p>El software y el servidor Relay se proporcionan "tal cual" (<em>AS IS</em>), sin garantía de disponibilidad ininterrumpida. En la máxima medida permitida por la ley aplicable, Arturo Antonio Caballero Morales no será responsable por pérdidas de datos, fallos de red, fallos de hardware, cambios en sistemas operativos de terceros o configuraciones del dispositivo. Nuestra responsabilidad máxima por cualquier reclamación relacionada con el servicio Pro se limita al monto efectivamente pagado por el usuario en los últimos 12 meses.</p>
+
+        <h2>5. Enlaces y servicios de terceros</h2>
+        <p>La web y la app pueden enlazar a servicios de terceros (Stripe, Tailscale, SideStore, AltStore, GitHub). Cada servicio se rige por sus propios términos y políticas de privacidad.</p>
+
+        <h2>6. Legislación aplicable</h2>
+        <p>Estos términos se rigen por las leyes federales de los <strong>Estados Unidos Mexicanos</strong>, sin perjuicio de las normas imperativas de protección al consumidor aplicables en tu país de residencia (como PROFECO en México o la normativa de consumo de la Unión Europea).</p>
+      </article>
+
+      <article id="lang-en" class="hidden">
+        <h1>Terms of Service</h1>
+        <p class="date">Last updated: December 27, 2026</p>
+
+        <div class="box">
+          <p style="margin-bottom:0;"><strong>Software Owner:</strong> Arturo Antonio Caballero Morales (<strong>GaleryBridge</strong>) · Mexico<br />
+          <strong>Official Contact:</strong> <a href="mailto:artcaba99@gmail.com">artcaba99@gmail.com</a></p>
+        </div>
+
+        <h2>1. Nature of the Software &amp; Trademark Disclaimer</h2>
+        <p><strong>GaleryBridge</strong> is an independent utility for transferring media files between devices you own. We do not provide cloud photo storage. GaleryBridge is <strong>not affiliated with, sponsored by, or endorsed by</strong> Apple Inc. (iPhone, iPad, iOS), Google LLC (Android, Google Play), Huawei Technologies Co., Ltd. (EMUI, HarmonyOS, AppGallery), Tailscale Inc., Stripe Inc., or AltStore/SideStore. All trademarks belong to their respective owners.</p>
+
+        <h2>2. Plans, Fair-Use Limits &amp; Pro Subscriptions</h2>
+        <ul>
+          <li><strong>Free Plan:</strong> Includes 1 receiver + up to 2 sender devices over local Wi-Fi, supported by occasional app-open ads.</li>
+          <li><strong>GaleryBridge Pro (Monthly / Yearly):</strong> Includes 1 receiver + unlimited senders, 24/7 background backup, E2EE Cloud Relay, and zero ads.</li>
+          <li><strong>Monthly Cloud Relay Limit:</strong> Both Free and Pro tiers include up to <strong>45 GB/month</strong> per user over the hosted Cloud Relay. Direct local Wi-Fi and self-hosted <strong>Tailscale</strong> transfers are not subject to this monthly cap.</li>
+          <li><strong>Auto-Renewal &amp; Cancellation:</strong> Stripe subscriptions renew automatically at the end of each billing cycle unless canceled beforehand via the <a href="https://159-54-142-160.sslip.io/billing/portal" target="_blank" rel="noopener">Stripe Billing Portal</a> or in-app Settings. See our <a href="refunds.html">Refund &amp; Cancellation Policy</a>.</li>
+        </ul>
+
+        <h2>3. Responsible &amp; Acceptable Use</h2>
+        <ul>
+          <li>You are solely responsible for the content you transfer and for complying with the terms of any third-party gallery or storage service you use on your devices.</li>
+          <li>You may not use the Relay infrastructure to transmit unlawful content, distribute malware, abuse bandwidth, or circumvent license/quota controls. We reserve the right to revoke keys in cases of verified abuse.</li>
+          <li><strong>Verify before deleting:</strong> Before confirming manual or automatic deletion of local copies on either device, always verify your files are safely backed up.</li>
+        </ul>
+
+        <h2>4. Availability &amp; Limitation of Liability</h2>
+        <p>The software and optional Relay are provided "as is" (<em>AS IS</em>) without warranty of uninterrupted availability. To the fullest extent permitted by law, Arturo Antonio Caballero Morales shall not be liable for data loss, network outages, hardware failures, third-party OS changes, or user misconfiguration. Total liability for any Pro service claim is capped at the fees actually paid by you during the preceding 12 months.</p>
+
+        <h2>5. Third-Party Links</h2>
+        <p>This website and app may link to external services (Stripe, Tailscale, SideStore, AltStore, GitHub), each governed by its own terms and privacy policies.</p>
+
+        <h2>6. Governing Law</h2>
+        <p>These Terms are governed by the federal laws of <strong>Mexico</strong>, without limiting mandatory consumer protection rights applicable in your jurisdiction (such as PROFECO in Mexico or EU consumer law).</p>
+      </article>
+    </main>
+
+    <footer>
+      <span>© 2026 GaleryBridge · Arturo Antonio Caballero Morales</span>
+      <div>
+        <a href="privacy.html">Privacidad / Privacy</a> ·
+        <a href="cookies.html">Cookies</a> ·
+        <a href="refunds.html">Reembolsos / Refunds</a>
+      </div>
+    </footer>
   </div>
+  <script>
+    const esEl = document.getElementById('lang-es');
+    const enEl = document.getElementById('lang-en');
+    const btn = document.getElementById('langToggle');
+    const back = document.getElementById('backLink');
+    function setLang(l) {
+      const isEs = l === 'es';
+      esEl.classList.toggle('hidden', !isEs);
+      enEl.classList.toggle('hidden', isEs);
+      document.documentElement.lang = l;
+      document.title = isEs ? 'Términos y Condiciones — GaleryBridge' : 'Terms of Service — GaleryBridge';
+      btn.textContent = isEs ? 'EN' : 'ES';
+      back.textContent = isEs ? '← Volver a GaleryBridge' : '← Back to GaleryBridge';
+      try { localStorage.setItem('gb_lang', l); } catch {}
+    }
+    btn.addEventListener('click', () => setLang(document.documentElement.lang === 'es' ? 'en' : 'es'));
+    let initial = 'es';
+    try { initial = localStorage.getItem('gb_lang') || ((navigator.language || '').toLowerCase().startsWith('es') ? 'es' : 'en'); } catch {}
+    setLang(initial);
+  </script>
 </body>
 </html>

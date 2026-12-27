@@ -1,29 +1,16 @@
 # Política de Privacidad — GaleryBridge
 
-**Última actualización:** 2026
+**Última actualización:** 27 de diciembre de 2026  
+**Responsable:** Arturo Antonio Caballero Morales (GaleryBridge · México)  
+**Contacto:** artcaba99@gmail.com  
+**Versión web oficial (ES/EN):** https://caba314.github.io/galerybridge/privacy.html
 
-GaleryBridge es una aplicación de transferencia y respaldo privado de fotografías y videos en calidad original entre dispositivos del propio usuario (iOS y Android).
-
-## 1. Qué datos recopilamos
-- **No recopilamos, vendemos ni compartimos tus fotografías ni videos.**
-- **No requerimos cuenta de usuario, correo electrónico ni número telefónico.**
-- Todas las fotografías y videos se transfieren directamente entre tus dispositivos emparejados.
-
-## 2. Arquitectura Zero-Knowledge (Cifrado de Extremo a Extremo)
-- En tu red Wi-Fi local, los archivos viajan directamente de dispositivo a dispositivo sobre TLS con huella criptográfica verificada (SHA-256).
-- Cuando transfieres de forma remota (datos móviles 4G/5G u otra red Wi-Fi) mediante el servidor Relay de GaleryBridge, cada fragmento se cifra en tu dispositivo emisor con **AES-256-GCM** usando una llave secreta que solo existe en tus dos dispositivos vinculados.
-- El servidor Relay actúa únicamente como puente temporal en memoria RAM y **nunca almacena archivos en disco ni tiene acceso a las llaves de descifrado**.
-
-## 3. Datos técnicos mínimos de conexión
-Cuando se utiliza el servicio Relay remoto, el servidor procesa temporalmente en memoria:
-- Un identificador aleatorio anónimo del dispositivo receptor (generado localmente en el dispositivo).
-- La dirección IP de red necesaria para enrutar el túnel de conexión activa.
-- Contadores agregados de estado del servicio (sin contenido personal).
-
-## 4. Permisos del dispositivo
-- **Fototeca / Galería:** leer fotos y videos para transferirlos en calidad original y, únicamente cuando tú lo confirmes, liberar espacio local.
-- **Cámara:** escanear el código QR de vinculación entre tus dispositivos.
-- **Red local:** descubrir tu dispositivo receptor en tu propia red Wi-Fi.
-
-## 5. Contacto
-Para dudas sobre privacidad o eliminación de datos de soporte, contáctanos en el correo de soporte publicado en la ficha de la tienda de aplicaciones.
+1. **Minimización de datos:** GaleryBridge no requiere cuenta, nombre ni contraseña. Las credenciales de vinculación y claves E2EE se guardan únicamente en el almacenamiento seguro local de tu dispositivo.
+2. **Fotos y videos:** El acceso a la fototeca y almacenamiento se utiliza exclusivamente para transferir tus archivos originales entre tus propios dispositivos y aplicar la retención local que tú configures. Nunca almacenamos tus fotos ni videos en servidores externos.
+3. **Cifrado E2EE:** Las transferencias por Wi-Fi local y Tailscale usan TLS fijado; las transferencias por nube Relay (Oracle Cloud) usan cifrado de extremo a extremo AES-256-GCM.
+4. **Proveedores externos:**
+   - **Google AdMob** (solo Plan Gratuito; desactivado por completo en GaleryBridge Pro).
+   - **Stripe** (pagos, correo de suscripción y portal de cancelación).
+   - **Oracle Cloud** (Relay E2EE y validación de licencias + contador técnico de cuota mensual de 45 GB/mes).
+   - **GitHub Pages** (alojamiento de la web informativa, sin analítica ni cookies de rastreo).
+5. **Derechos ARCO (México LFPDPPP), GDPR (UE) y CCPA (EE.UU.):** Puedes solicitar acceso, rectificación o eliminación de tu registro de licencia o correo de suscripción escribiendo a `artcaba99@gmail.com`.

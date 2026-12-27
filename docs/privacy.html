@@ -4,50 +4,172 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Política de Privacidad — GaleryBridge</title>
+  <meta name="description" content="Política de Privacidad y Aviso de Privacidad (LFPDPPP, GDPR, CCPA) de GaleryBridge." />
+  <link rel="icon" type="image/png" href="assets/icon-512x512.png" />
   <style>
-    :root { --bg:#000; --card:rgba(255,255,255,.04); --border:rgba(255,255,255,.11); --text:#f5f5f7; --muted:#9a9aa3; --accent:#38bdf8; }
+    :root { --bg:#000000; --card:rgba(255,255,255,.04); --border:rgba(255,255,255,.14); --text:#f5f5f7; --muted:#b5b5c0; --accent:#38bdf8; }
     * { box-sizing:border-box; margin:0; padding:0; }
-    body { font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); line-height:1.65; }
-    .wrap { max-width:720px; margin:0 auto; padding:44px 24px 64px; }
-    a { color:var(--accent); text-decoration:none; }
-    a:hover { text-decoration:underline; }
-    .back { display:inline-block; margin-bottom:28px; font-size:.9rem; }
+    body { font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); line-height:1.68; }
+    .skip-link { position:absolute; left:-9999px; top:12px; background:#fff; color:#000; padding:10px 16px; border-radius:10px; font-weight:700; z-index:100; }
+    .skip-link:focus { left:16px; }
+    .wrap { max-width:760px; margin:0 auto; padding:40px 24px 72px; }
+    a { color:var(--accent); text-decoration:underline; text-underline-offset:3px; }
+    a:hover { color:#7dd3fc; }
+    a:focus-visible, button:focus-visible { outline:3px solid var(--accent); outline-offset:3px; border-radius:6px; }
+    .top-bar { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:28px; flex-wrap:wrap; }
+    .back { font-size:.92rem; text-decoration:none; }
+    .back:hover { text-decoration:underline; }
+    .lang-btn { background:var(--card); color:var(--text); border:1px solid var(--border); border-radius:999px; padding:6px 14px; font-size:.82rem; font-weight:600; cursor:pointer; }
     h1 { font-size:2rem; letter-spacing:-.02em; margin-bottom:8px; }
-    .date { color:var(--muted); font-size:.88rem; margin-bottom:28px; }
-    h2 { font-size:1.1rem; margin:26px 0 8px; }
-    p, li { color:var(--muted); font-size:.95rem; margin-bottom:10px; }
-    ul { padding-left:20px; }
+    .date { color:var(--muted); font-size:.9rem; margin-bottom:24px; }
+    h2 { font-size:1.12rem; margin:28px 0 10px; color:var(--text); }
+    p, li { color:var(--muted); font-size:.96rem; margin-bottom:10px; }
+    ul { padding-left:20px; margin-bottom:10px; }
     strong { color:var(--text); }
+    code { color:#e2e8f0; background:rgba(255,255,255,.08); padding:2px 6px; border-radius:6px; font-size:.88rem; }
+    .box { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:16px 18px; margin:18px 0; }
+    footer { margin-top:44px; padding-top:20px; border-top:1px solid var(--border); font-size:.86rem; color:var(--muted); display:flex; flex-wrap:wrap; gap:14px; justify-content:space-between; }
+    .hidden { display:none; }
   </style>
 </head>
 <body>
+  <a class="skip-link" href="#main-content">Saltar al contenido principal / Skip to main content</a>
   <div class="wrap">
-    <a class="back" href="./">← Volver a GaleryBridge</a>
-    <h1>Política de Privacidad</h1>
-    <p class="date">Última actualización: 2026</p>
+    <header class="top-bar">
+      <a class="back" href="./" id="backLink">← Volver a GaleryBridge</a>
+      <button id="langToggle" class="lang-btn" type="button" aria-label="Cambiar idioma / Switch language">EN</button>
+    </header>
 
-    <p><strong>GaleryBridge</strong> es una herramienta de respaldo local y cifrado de extremo a extremo (E2EE) diseñada para transferir fotos y videos únicamente entre tus propios dispositivos.</p>
+    <main id="main-content">
+      <article id="lang-es">
+        <h1>Política de Privacidad</h1>
+        <p class="date">Última actualización: 27 de diciembre de 2026</p>
 
-    <h2>1. Datos que recopilamos</h2>
-    <p><strong>Ninguno.</strong> GaleryBridge no requiere registro de cuenta, no recopila información personal identificable, no incluye analítica de terceros ni SDKs de publicidad.</p>
+        <div class="box">
+          <p style="margin-bottom:0;"><strong>Responsable del tratamiento:</strong> Arturo Antonio Caballero Morales (operador independiente de <strong>GaleryBridge</strong>), con domicilio en México.<br />
+          <strong>Correo de privacidad y soporte:</strong> <a href="mailto:artcaba99@gmail.com">artcaba99@gmail.com</a></p>
+        </div>
 
-    <h2>2. Acceso a tu fototeca y almacenamiento</h2>
-    <ul>
-      <li>En el dispositivo emisor (iOS/Android), el permiso de Fotos se utiliza exclusivamente para leer y transferir los archivos originales que elijas respaldar.</li>
-      <li>En el dispositivo receptor (Android), el permiso de almacenamiento se utiliza exclusivamente para guardar tus archivos en <code>Pictures/GaleryBridge/</code> y liberar copias locales según el periodo de retención que configures.</li>
-    </ul>
+        <p><strong>GaleryBridge</strong> es una herramienta de respaldo local y cifrado de extremo a extremo (E2EE) diseñada para transferir fotos y videos únicamente entre dispositivos propiedad del usuario. No ofrecemos almacenamiento en la nube ni accedemos al contenido de tus archivos.</p>
 
-    <h2>3. Cifrado y servidor Relay Zero-Knowledge</h2>
-    <ul>
-      <li>Cuando ambos dispositivos están en la misma red Wi-Fi, la transferencia ocurre directamente por red local sobre TLS con certificado fijado (certificate pinning).</li>
-      <li>Cuando estás fuera de tu red local, el tráfico puede transitar por un servidor Relay con cifrado <strong>AES-256-GCM de extremo a extremo</strong> usando una clave generada localmente en tu dispositivo. El Relay no almacena fotos, no conoce tu clave y no puede descifrar el contenido.</li>
-    </ul>
+        <h2>1. Datos que tratamos (principio de minimización)</h2>
+        <ul>
+          <li><strong>Sin cuenta obligatoria:</strong> GaleryBridge no exige registro, nombre, teléfono ni contraseña para usarse.</li>
+          <li><strong>Credenciales locales:</strong> Los tokens de vinculación y claves de cifrado E2EE se generan y guardan únicamente en el almacenamiento seguro de tu dispositivo (iOS Keychain / Android EncryptedSharedPreferences / HarmonyOS Preferences).</li>
+          <li><strong>Suscripción Pro (solo si contratas Pro):</strong> Los pagos son procesados por <strong>Stripe</strong>. Nuestro servidor de licencias recibe únicamente el identificador de licencia, estado de la suscripción y el correo electrónico asociado al pago en Stripe para validar tu licencia y facilitar el acceso al portal de facturación/cancelación. Nunca vemos ni almacenamos los datos de tu tarjeta bancaria.</li>
+          <li><strong>Medición técnica de cuota mensual:</strong> Para administrar el límite de 45 GB/mes del servicio Relay cifrado, el servidor contabiliza únicamente el volumen de bytes transferidos por identificador técnico de dispositivo, sin registrar nombres de archivo ni contenido.</li>
+        </ul>
 
-    <h2>4. Publicidad (solo Plan Gratuito)</h2>
-    <p>El plan gratuito puede mostrar anuncios ocasionales de apertura mediante <strong>Google AdMob</strong> para mantener el proyecto sin costo. Los usuarios con licencia <strong>GaleryBridge Pro</strong> tienen una experiencia 100% libre de anuncios y el SDK publicitario no se inicializa en sus dispositivos.</p>
+        <h2>2. Acceso a tu fototeca y almacenamiento</h2>
+        <ul>
+          <li><strong>Dispositivo emisor (iOS, iPadOS, Android, Huawei / HarmonyOS):</strong> El acceso a Fotos y Videos se usa exclusivamente para leer y transferir los archivos originales que elijas respaldar, y —solo cuando tú lo confirmes en el diálogo del sistema— liberar copias ya verificadas.</li>
+          <li><strong>Dispositivo receptor (Android):</strong> El acceso al almacenamiento se usa exclusivamente para guardar tus archivos recibidos en <code>Pictures/GaleryBridge/</code> y aplicar el periodo de retención (1 a 90 días) que tú configures.</li>
+        </ul>
 
-    <h2>5. Eliminación de datos</h2>
-    <p>GaleryBridge nunca accede, almacena ni comparte tus fotos o videos con terceros. Puedes desvincular tus dispositivos o desinstalar la app en cualquier momento para eliminar todas las credenciales locales almacenadas en Keychain / EncryptedSharedPreferences.</p>
+        <h2>3. Cifrado y servidor Relay Zero-Knowledge</h2>
+        <ul>
+          <li><strong>Red Wi-Fi local y Tailscale:</strong> Las transferencias viajan directamente entre tus dispositivos sobre TLS con certificado fijado (<em>certificate pinning</em>), sin pasar por servidores externos.</li>
+          <li><strong>Relay en la nube (Oracle Cloud):</strong> Cuando estás fuera de casa sin Tailscale, cada fragmento se cifra en tu dispositivo con <strong>AES-256-GCM de extremo a extremo</strong> antes de enviarse. El servidor Relay alojado en Oracle Cloud actúa solo como puente temporal en memoria: no almacena fotos, no conoce tu clave y no puede descifrar tu contenido.</li>
+        </ul>
+
+        <h2>4. Terceros y proveedores de servicios</h2>
+        <ul>
+          <li><strong>Google AdMob (solo Plan Gratuito):</strong> En la versión gratuita, Google AdMob puede mostrar anuncios de apertura y recopilar identificadores publicitarios y diagnósticos según la <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Política de Privacidad de Google</a>. En <strong>GaleryBridge Pro</strong> la app es 100% libre de anuncios y el SDK de AdMob no se inicializa.</li>
+          <li><strong>Stripe:</strong> Procesamiento de pagos, facturación y portal de cancelación (<a href="https://stripe.com/privacy" target="_blank" rel="noopener">Política de Privacidad de Stripe</a>).</li>
+          <li><strong>Oracle Cloud Infrastructure:</strong> Alojamiento del servidor Relay cifrado y validación de licencias Pro.</li>
+          <li><strong>GitHub Pages:</strong> Alojamiento del sitio web informativo y descargas oficiales (<a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener">Privacidad de GitHub</a>). Este sitio web no utiliza Google Analytics, Meta Pixel ni rastreadores publicitarios.</li>
+        </ul>
+
+        <h2>5. Tus derechos (México LFPDPPP, UE GDPR y EE.UU. CCPA)</h2>
+        <p>Dependiendo de tu país de residencia, tienes derecho a solicitar <strong>Acceso, Rectificación, Cancelación y Oposición (Derechos ARCO en México)</strong>, así como portabilidad, limitación o eliminación de datos bajo <strong>GDPR (UE/EEE)</strong> y <strong>CCPA/CPRA (California)</strong>:</p>
+        <ul>
+          <li>Puedes desvincular tus dispositivos o desinstalar la app en cualquier momento para borrar de inmediato todas las credenciales locales.</li>
+          <li>Para solicitar la eliminación del correo electrónico o registro de licencia asociado a tu suscripción Pro, escribe a <a href="mailto:artcaba99@gmail.com">artcaba99@gmail.com</a> con el asunto <em>"Privacidad / Eliminación de datos"</em>. Responderemos en un plazo máximo de 20 días hábiles (conforme a la LFPDPPP) o antes.</li>
+        </ul>
+
+        <h2>6. Menores de edad y cambios a esta política</h2>
+        <p>GaleryBridge no está dirigido a menores de 13 años (o 16 años en la UE) sin consentimiento de sus padres o tutores. Cualquier actualización a esta política se publicará en esta misma página indicando la fecha de revisión.</p>
+      </article>
+
+      <article id="lang-en" class="hidden">
+        <h1>Privacy Policy</h1>
+        <p class="date">Last updated: December 27, 2026</p>
+
+        <div class="box">
+          <p style="margin-bottom:0;"><strong>Data Controller:</strong> Arturo Antonio Caballero Morales (independent developer of <strong>GaleryBridge</strong>), based in Mexico.<br />
+          <strong>Privacy &amp; Support Contact:</strong> <a href="mailto:artcaba99@gmail.com">artcaba99@gmail.com</a></p>
+        </div>
+
+        <p><strong>GaleryBridge</strong> is a local and end-to-end encrypted (E2EE) backup utility designed to transfer photos and videos solely between devices you own. We do not provide cloud photo storage and we never have access to your media files.</p>
+
+        <h2>1. Data We Process (Data Minimization)</h2>
+        <ul>
+          <li><strong>No mandatory account:</strong> GaleryBridge does not require sign-up, your name, phone number, or passwords.</li>
+          <li><strong>Local credentials:</strong> Pairing tokens and E2EE keys are generated and stored locally in secure device storage (iOS Keychain / Android EncryptedSharedPreferences / HarmonyOS Preferences).</li>
+          <li><strong>Pro Subscription (only if you subscribe):</strong> Payments are processed by <strong>Stripe</strong>. Our license server stores only the license key status and the checkout email provided to Stripe in order to validate your Pro license and prefill the self-service cancellation/billing portal. We never see or store payment card numbers.</li>
+          <li><strong>Monthly quota counter:</strong> To enforce the 45 GB/month cloud Relay allowance, the server counts only total encrypted byte volume per technical device ID—never filenames or media contents.</li>
+        </ul>
+
+        <h2>2. Photo Library &amp; Storage Access</h2>
+        <ul>
+          <li><strong>Sender device (iOS, iPadOS, Android, Huawei / HarmonyOS):</strong> Photos/Videos access is used strictly to read and transfer original files you back up, and—only upon your explicit system confirmation—free verified copies.</li>
+          <li><strong>Receiver device (Android):</strong> Storage access is used strictly to save received files into <code>Pictures/GaleryBridge/</code> and enforce your configured local retention period (1–90 days).</li>
+        </ul>
+
+        <h2>3. Encryption &amp; Zero-Knowledge Relay</h2>
+        <ul>
+          <li><strong>Local Wi-Fi &amp; Tailscale:</strong> Transfers go directly between your devices over pinned TLS without touching external servers.</li>
+          <li><strong>Cloud Relay (Oracle Cloud):</strong> Away from home without Tailscale, every chunk is encrypted on-device with <strong>AES-256-GCM end-to-end encryption</strong> before transmission. The Relay server never stores photos, does not hold your key, and cannot decrypt your content.</li>
+        </ul>
+
+        <h2>4. Third-Party Service Providers</h2>
+        <ul>
+          <li><strong>Google AdMob (Free Plan only):</strong> The Free tier may display app-open ads via Google AdMob, which may collect advertising IDs and diagnostics under <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google's Privacy Policy</a>. <strong>GaleryBridge Pro</strong> is 100% ad-free and never initializes the AdMob SDK.</li>
+          <li><strong>Stripe:</strong> Payment processing, invoicing, and self-service cancellation portal (<a href="https://stripe.com/privacy" target="_blank" rel="noopener">Stripe Privacy Policy</a>).</li>
+          <li><strong>Oracle Cloud Infrastructure:</strong> Hosts the encrypted Relay and Pro license validation service.</li>
+          <li><strong>GitHub Pages:</strong> Hosts this informational website and official releases (<a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener">GitHub Privacy Statement</a>). This website uses zero analytics or ad trackers.</li>
+        </ul>
+
+        <h2>5. Your Privacy Rights (Mexico LFPDPPP, EU GDPR, US CCPA)</h2>
+        <p>You have the right to request access, correction, deletion, or restriction of any personal data (ARCO rights under Mexico's LFPDPPP, GDPR rights in the EU/EEA, and CCPA/CPRA rights in California):</p>
+        <ul>
+          <li>Unlink your devices or uninstall the app at any time to immediately erase all local credentials.</li>
+          <li>To request deletion of your Pro subscription email or license record, email <a href="mailto:artcaba99@gmail.com">artcaba99@gmail.com</a> with subject <em>"Privacy / Data Deletion"</em>. We respond within 20 business days or sooner.</li>
+        </ul>
+
+        <h2>6. Children &amp; Policy Updates</h2>
+        <p>GaleryBridge is not intended for children under 13 (or 16 in the EU) without parental consent. Material updates will be posted on this page with an updated revision date.</p>
+      </article>
+    </main>
+
+    <footer>
+      <span>© 2026 GaleryBridge · Arturo Antonio Caballero Morales</span>
+      <div>
+        <a href="terms.html">Términos / Terms</a> ·
+        <a href="cookies.html">Cookies</a> ·
+        <a href="refunds.html">Reembolsos / Refunds</a>
+      </div>
+    </footer>
   </div>
+  <script>
+    const esEl = document.getElementById('lang-es');
+    const enEl = document.getElementById('lang-en');
+    const btn = document.getElementById('langToggle');
+    const back = document.getElementById('backLink');
+    function setLang(l) {
+      const isEs = l === 'es';
+      esEl.classList.toggle('hidden', !isEs);
+      enEl.classList.toggle('hidden', isEs);
+      document.documentElement.lang = l;
+      document.title = isEs ? 'Política de Privacidad — GaleryBridge' : 'Privacy Policy — GaleryBridge';
+      btn.textContent = isEs ? 'EN' : 'ES';
+      back.textContent = isEs ? '← Volver a GaleryBridge' : '← Back to GaleryBridge';
+      try { localStorage.setItem('gb_lang', l); } catch {}
+    }
+    btn.addEventListener('click', () => setLang(document.documentElement.lang === 'es' ? 'en' : 'es'));
+    let initial = 'es';
+    try { initial = localStorage.getItem('gb_lang') || ((navigator.language || '').toLowerCase().startsWith('es') ? 'es' : 'en'); } catch {}
+    setLang(initial);
+  </script>
 </body>
 </html>

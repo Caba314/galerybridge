@@ -17,13 +17,33 @@
       --card-hover: rgba(255, 255, 255, 0.07);
       --border: rgba(255, 255, 255, 0.11);
       --text: #f5f5f7;
-      --muted: #9a9aa3;
+      --muted: #b5b5c0;
       --accent: #38bdf8;
       --accent-soft: rgba(56, 189, 248, 0.14);
       --green: #34d399;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    .skip-link {
+      position: absolute;
+      left: -9999px;
+      top: 12px;
+      background: #ffffff;
+      color: #000000;
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-weight: 700;
+      text-decoration: none;
+      z-index: 100;
+    }
+
+    .skip-link:focus { left: 16px; }
+
+    a:focus-visible, button:focus-visible {
+      outline: 3px solid var(--accent);
+      outline-offset: 3px;
+    }
 
     body {
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
@@ -233,21 +253,23 @@
   </style>
 </head>
 <body>
+  <a class="skip-link" href="#main-content" data-i18n="skip_main">Skip to main content</a>
   <div class="wrap">
     <header>
       <a class="brand" href="./">
-        <img class="brand-icon" src="assets/icon-512x512.png" alt="GaleryBridge" />
+        <img class="brand-icon" src="assets/icon-512x512.png" alt="GaleryBridge logo" />
         GaleryBridge
       </a>
-      <nav>
+      <nav aria-label="Main navigation">
         <a href="#planes" data-i18n="nav_plans">Pricing</a>
         <a href="privacy.html" data-i18n="nav_privacy">Privacy</a>
         <a href="terms.html" data-i18n="nav_terms">Terms</a>
+        <a href="refunds.html" data-i18n="nav_refunds">Refunds</a>
         <button id="langToggle" class="lang-btn" type="button" aria-label="Switch language">ES</button>
       </nav>
     </header>
 
-    <main>
+    <main id="main-content">
       <section class="hero">
         <div class="pill" data-i18n="hero_pill">v1.3.10 · E2EE Encrypted · Lossless</div>
         <h1 data-i18n="hero_title">Your gallery, straight between your devices.</h1>
@@ -262,14 +284,14 @@
           <a class="btn btn-secondary" href="https://github.com/Caba314/galerybridge/releases/latest/download/GaleryBridge-v1.3.10.ipa" data-i18n="btn_ios">
             iOS (.ipa · AltStore / SideStore)
           </a>
-          <button type="button" id="btnSideStore" class="btn btn-secondary" style="border-color: rgba(56, 189, 248, 0.45); color: var(--accent); cursor: pointer;">
+          <button type="button" id="btnSideStore" class="btn btn-secondary" aria-expanded="false" aria-controls="sourceHelper" style="border-color: rgba(56, 189, 248, 0.45); color: var(--accent); cursor: pointer;">
             + SideStore Source
           </button>
-          <button type="button" id="btnAltStore" class="btn btn-secondary" style="cursor: pointer;">
+          <button type="button" id="btnAltStore" class="btn btn-secondary" aria-expanded="false" aria-controls="sourceHelper" style="cursor: pointer;">
             + AltStore Source
           </button>
         </div>
-        <div id="sourceHelper" style="display: none; max-width: 560px; margin: 16px auto 0; padding: 16px 18px; border-radius: 16px; background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(56, 189, 248, 0.35); text-align: left;">
+        <div id="sourceHelper" role="region" aria-live="polite" style="display: none; max-width: 560px; margin: 16px auto 0; padding: 16px 18px; border-radius: 16px; background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(56, 189, 248, 0.35); text-align: left;">
           <p id="sourceHelperMsg" style="margin: 0 0 10px; font-size: 0.9rem; color: var(--text);"></p>
           <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
             <code style="flex: 1; min-width: 220px; padding: 8px 10px; border-radius: 10px; background: rgba(2, 6, 23, 0.9); border: 1px solid rgba(148, 163, 184, 0.2); font-size: 0.78rem; color: #38bdf8; word-break: break-all;">https://caba314.github.io/galerybridge/altstore-source.json</code>
@@ -351,15 +373,26 @@
             </a>
           </article>
         </div>
+        <p class="version-note" style="text-align: center; margin-top: 16px;" data-i18n-html="billing_note">
+          Cancel anytime via Stripe · 14-day refund guarantee · <a href="refunds.html" style="color: var(--accent);">Refund Policy</a>
+        </p>
       </section>
     </main>
 
     <footer>
-      <span data-i18n="footer_copy">© 2026 GaleryBridge · Independent software</span>
       <div>
-        <a href="privacy.html" data-i18n="footer_privacy">Privacy Policy</a>
-        <a href="terms.html" data-i18n="footer_terms">Terms of Service</a>
-        <a href="OPEN_SOURCE_LICENSES.md" data-i18n="footer_oss">Open Source Licenses</a>
+        <div data-i18n="footer_copy">© 2026 GaleryBridge · Arturo Antonio Caballero Morales · Mexico</div>
+        <div style="margin-top: 4px; font-size: 0.8rem;">
+          <span data-i18n="footer_contact">Support &amp; Privacy:</span>
+          <a href="mailto:artcaba99@gmail.com" style="margin-left: 4px; color: var(--accent);">artcaba99@gmail.com</a>
+        </div>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 12px;">
+        <a href="privacy.html" style="margin-left: 0;" data-i18n="footer_privacy">Privacy Policy</a>
+        <a href="terms.html" style="margin-left: 0;" data-i18n="footer_terms">Terms of Service</a>
+        <a href="cookies.html" style="margin-left: 0;" data-i18n="footer_cookies">Cookies</a>
+        <a href="refunds.html" style="margin-left: 0;" data-i18n="footer_refunds">Refunds</a>
+        <a href="OPEN_SOURCE_LICENSES.md" style="margin-left: 0;" data-i18n="footer_oss">Open Source</a>
       </div>
     </footer>
   </div>
@@ -368,9 +401,11 @@
     const DICT = {
       es: {
         title: "GaleryBridge — Respaldo privado y sin pérdida",
+        skip_main: "Saltar al contenido principal",
         nav_plans: "Planes",
         nav_privacy: "Privacidad",
         nav_terms: "Términos",
+        nav_refunds: "Reembolsos",
         hero_pill: "v1.3.10 · Cifrado E2EE · Sin pérdida",
         hero_title: "Tu galería, directo entre tus dispositivos.",
         hero_sub: "Convierte cualquier Android secundario en tu puente privado de respaldo de fotos y videos en calidad 100% original — por Wi-Fi local gratis o mediante Relay cifrado de extremo a extremo.",
@@ -399,9 +434,13 @@
         per_yr: "USD / año",
         p3_desc: "1 año completo para 1 receptor + todos tus emisores · máx. 45 GB/mes (expansible con Tailscale), respaldo 24/7 y cero anuncios.",
         p3_btn: "Activar Pro Anual",
-        footer_copy: "© 2026 GaleryBridge · Software independiente",
-        footer_privacy: "Política de Privacidad",
-        footer_terms: "Términos de Servicio",
+        billing_note: "Cancela cuando quieras desde Stripe · Reembolso de 14 días · <a href=\"refunds.html\" style=\"color: var(--accent);\">Política de Reembolsos</a>",
+        footer_copy: "© 2026 GaleryBridge · Arturo Antonio Caballero Morales · México",
+        footer_contact: "Soporte y privacidad:",
+        footer_privacy: "Privacidad",
+        footer_terms: "Términos",
+        footer_cookies: "Cookies",
+        footer_refunds: "Reembolsos",
         footer_oss: "Licencias Open Source",
         copy_source: "Copiar enlace",
         copied_source: "¡Copiado!",
@@ -410,9 +449,11 @@
       },
       en: {
         title: "GaleryBridge — Private lossless gallery backup",
+        skip_main: "Skip to main content",
         nav_plans: "Pricing",
         nav_privacy: "Privacy",
         nav_terms: "Terms",
+        nav_refunds: "Refunds",
         hero_pill: "v1.3.10 · E2EE Encrypted · Lossless",
         hero_title: "Your gallery, straight between your devices.",
         hero_sub: "Turn any spare Android into your private 24/7 lossless photo & video backup bridge — free over local Wi-Fi or anywhere via Zero-Knowledge E2EE Relay.",
@@ -441,10 +482,14 @@
         per_yr: "USD / yr",
         p3_desc: "1 full year for 1 receiver + all your senders · max 45 GB/mo (expandable via Tailscale), 24/7 backup, and zero ads. Save 16%.",
         p3_btn: "Get Pro Yearly",
-        footer_copy: "© 2026 GaleryBridge · Independent software",
+        billing_note: "Cancel anytime via Stripe · 14-day refund guarantee · <a href=\"refunds.html\" style=\"color: var(--accent);\">Refund Policy</a>",
+        footer_copy: "© 2026 GaleryBridge · Arturo Antonio Caballero Morales · Mexico",
+        footer_contact: "Support & privacy:",
         footer_privacy: "Privacy Policy",
         footer_terms: "Terms of Service",
-        footer_oss: "Open Source Licenses",
+        footer_cookies: "Cookies",
+        footer_refunds: "Refunds",
+        footer_oss: "Open Source",
         copy_source: "Copy URL",
         copied_source: "Copied!",
         shots: ["assets/screenshot-1-home-en.png", "assets/screenshot-2-pair-en.png", "assets/screenshot-3-settings-en.png"],
@@ -499,6 +544,8 @@
       link.href = isSide ? "https://sidestore.io" : "https://altstore.io";
       link.textContent = isSide ? "sidestore.io" : "altstore.io";
       helper.style.display = "block";
+      document.getElementById("btnSideStore").setAttribute("aria-expanded", isSide ? "true" : "false");
+      document.getElementById("btnAltStore").setAttribute("aria-expanded", !isSide ? "true" : "false");
       try { navigator.clipboard.writeText(SOURCE_URL); } catch (_) {}
       window.location.href = schemeUrl;
     }
