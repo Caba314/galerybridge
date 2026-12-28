@@ -56,6 +56,9 @@ data class TransferStatusResponse(
 
 object PixelTlsClient {
 
+    @Volatile
+    var preferredLocalWifiNetwork: android.net.Network? = null
+
     data class HealthProbeResult(
         val health: HealthResponse,
         val fingerprintHex: String,
@@ -442,7 +445,9 @@ object PixelTlsClient {
         readTimeoutMs: Int,
     ): HttpURLConnection {
         val url = URL("https", host, port, path)
-        val conn = url.openConnection() as HttpsURLConnection
+        val localWifi = if (!isTailscaleHost(host)) preferredLocalWifiNetwork else null
+        val conn = (runCatching { localWifi?.openConnection(url) as? HttpsURLConnection }.getOrNull()
+            ?: (url.openConnection() as HttpsURLConnection))
         conn.sslSocketFactory = sslContext.socketFactory
         conn.hostnameVerifier = HostnameVerifier { _, _ -> true }
         conn.requestMethod = method

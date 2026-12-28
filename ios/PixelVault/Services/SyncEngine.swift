@@ -186,6 +186,7 @@ final class SyncEngine: ObservableObject {
     private var backgroundHandoffTask: Task<Void, Never>?
     private var backgroundEventChainTask: Task<Void, Never>?
     private var pathMonitor: NWPathMonitor?
+    private var hadSatisfiedInternet: Bool = true
     private var activeSession: PinnedTlsSession?
     private var activeForegroundTransfers: [String: ActiveForegroundTransfer] = [:]
     private var adoptedToBackgroundAssetIds: Set<String> = []
@@ -3633,24 +3634,55 @@ final class SyncEngine: ObservableObject {
         let monitor = NWPathMonitor()
         monitor.pathUpdateHandler = { [weak self] path in
             let satisfied = path.status == .satisfied
-            let onLocal = path.usesInterfaceType(.wifi) || path.usesInterfaceType(.wiredEthernet)
+            let hasLocalWifi = path.usesInterfaceType(.wifi)
+                || path.usesInterfaceType(.wiredEthernet)
+                || path.availableInterfaces.contains(where: { $0.type == .wifi || $0.type == .wiredEthernet })
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 let wasOnLocal = self.isOnLocalInterface
-                self.isOnLocalInterface = onLocal
+                let wasSatisfied = self.hadSatisfiedInternet
+                self.isOnLocalInterface = hasLocalWifi
+                self.hadSatisfiedInternet = satisfied
 
                 if !satisfied {
+                    if hasLocalWifi {
+                        // Modem lost WAN internet, but local Wi-Fi LAN is still connected:
+                        // keep LAN backups running, or switch from Relay/Tailscale to local LAN.
+                        let wasNonLan = self.activeEndpoint != nil && self.activeEndpoint?.routeKind != .lan
+                        if wasNonLan {
+                            self.activeEndpoint = nil
+                            if self.isForegroundSyncActive {
+                                self.stopSync()
+                            }
+                        }
+                        if UIApplication.shared.applicationState == .active,
+                           self.credentials != nil,
+                           self.autoSyncEnabled,
+                           self.pendingCount > 0 {
+                            self.startAutoSyncIfIdle()
+                        }
+                        return
+                    }
                     self.activeEndpoint = nil
                     if self.isForegroundSyncActive {
                         self.stopSync()
-                        self.statusMessage = L10n.t("Sin conexión a internet. Se reanudará al reconectar.", "No internet connection. Will resume when reconnected.")
+                        self.statusMessage = L10n.t("Sin conexión de red. Se reanudará al reconectar.", "No network connection. Will resume when reconnected.")
                     }
                     return
                 }
 
-                let canSyncOnCurrentNetwork = onLocal || self.allowCellularSync
+                // Internet just came back online: reset any transient failures and resume pending backups.
+                if !wasSatisfied && satisfied {
+                    self.lastError = nil
+                    if self.failedCount > 0 {
+                        await self.retryFailedItems()
+                        return
+                    }
+                }
 
-                if wasOnLocal && !onLocal {
+                let canSyncOnCurrentNetwork = hasLocalWifi || self.allowCellularSync
+
+                if wasOnLocal && !hasLocalWifi {
                     let wasLanEndpoint = self.activeEndpoint?.routeKind == .lan
                     if wasLanEndpoint {
                         self.activeEndpoint = nil

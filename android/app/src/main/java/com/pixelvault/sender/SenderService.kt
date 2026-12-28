@@ -47,6 +47,11 @@ class SenderService : Service() {
     private var isDestroyed = false
     private var mediaObserver: ContentObserver? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var wifiNetworkCallback: ConnectivityManager.NetworkCallback? = null
+    @Volatile
+    private var activeWifiNetwork: Network? = null
+    @Volatile
+    private var hadValidatedInternet: Boolean = true
 
     private val debouncedSyncRunnable = Runnable {
         if (!isDestroyed) {
@@ -127,6 +132,12 @@ class SenderService : Service() {
             val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
             runCatching { cm?.unregisterNetworkCallback(cb) }
         }
+        wifiNetworkCallback?.let { cb ->
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            runCatching { cm?.unregisterNetworkCallback(cb) }
+        }
+        activeWifiNetwork = null
+        PixelTlsClient.preferredLocalWifiNetwork = null
         networkCallback = null
         mainHandler.removeCallbacksAndMessages(null)
         runCatching { nsdDiscovery.stop() }
@@ -163,6 +174,34 @@ class SenderService : Service() {
 
     private fun registerNetworkCallback() {
         val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+
+        // 1. Track local Wi-Fi even when the modem has NO WAN internet (NET_CAPABILITY_INTERNET removed)
+        //    so LAN backups keep working offline and bind directly to the Wi-Fi interface.
+        val wifiReq = NetworkRequest.Builder()
+            .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+            .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .build()
+        val wifiCb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                if (isDestroyed) return
+                activeWifiNetwork = network
+                PixelTlsClient.preferredLocalWifiNetwork = network
+                mainHandler.removeCallbacks(debouncedSyncRunnable)
+                mainHandler.postDelayed(debouncedSyncRunnable, 1500L)
+            }
+
+            override fun onLost(network: Network) {
+                if (activeWifiNetwork == network) {
+                    activeWifiNetwork = null
+                    PixelTlsClient.preferredLocalWifiNetwork = null
+                }
+            }
+        }
+        wifiNetworkCallback = wifiCb
+        runCatching { cm.registerNetworkCallback(wifiReq, wifiCb) }
+
+        // 2. Track internet restoration (NET_CAPABILITY_VALIDATED false -> true) so remote/Relay
+        //    backups automatically resume the moment modem internet comes back.
         val req = NetworkRequest.Builder()
             .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
             .build()
@@ -171,6 +210,21 @@ class SenderService : Service() {
                 if (isDestroyed) return
                 mainHandler.removeCallbacks(debouncedSyncRunnable)
                 mainHandler.postDelayed(debouncedSyncRunnable, 2000L)
+            }
+
+            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+                if (isDestroyed) return
+                val validated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                val wasValidated = hadValidatedInternet
+                hadValidatedInternet = validated
+                if (!wasValidated && validated) {
+                    mainHandler.removeCallbacks(debouncedSyncRunnable)
+                    mainHandler.postDelayed(debouncedSyncRunnable, 1500L)
+                }
+            }
+
+            override fun onLost(network: Network) {
+                hadValidatedInternet = false
             }
         }
         networkCallback = cb
@@ -248,6 +302,7 @@ class SenderService : Service() {
     }
 
     private fun isOnUnmeteredLocalNetwork(): Boolean {
+        if (activeWifiNetwork != null) return true
         val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return true
         val active = cm.activeNetwork ?: return false
         val caps = cm.getNetworkCapabilities(active) ?: return false
