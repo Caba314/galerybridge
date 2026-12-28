@@ -45,17 +45,19 @@ class HttpProtocolServer(
         private const val MAX_HEADER_BYTES = 16 * 1024
         private const val MAX_JSON_BODY_BYTES = 64 * 1024L
         private const val SOCKET_TIMEOUT_MS = 30_000
+        private const val IDLE_KEEPALIVE_TIMEOUT_MS = 8_000
         private val CHUNK_PATH_REGEX = Regex("^/v1/transfers/([A-Za-z0-9_-]+)/chunks/([0-9]+)$")
         private val COMPLETE_PATH_REGEX = Regex("^/v1/transfers/([A-Za-z0-9_-]+)/complete$")
         private val STATUS_PATH_REGEX = Regex("^/v1/transfers/([A-Za-z0-9_-]+)$")
     }
 
-    // Core == max (12) with allowCoreThreadTimeOut(true) so up to 12 concurrent keep-alive
-    // connections run without starving new clients while idle threads still expire after 20s.
+    // Up to 64 concurrent sockets with allowCoreThreadTimeOut(true) so idle keep-alive
+    // connections from multiple senders/background sessions never starve new LAN requests,
+    // while idle threads still expire cleanly after 15s.
     private val executor: ThreadPoolExecutor = ThreadPoolExecutor(
-        12,
-        12,
-        20L,
+        64,
+        64,
+        15L,
         TimeUnit.SECONDS,
         LinkedBlockingQueue(),
     ).apply {
@@ -147,9 +149,13 @@ class HttpProtocolServer(
             val input = BufferedInputStream(socket.getInputStream(), 64 * 1024)
             val output = socket.getOutputStream()
 
+            var isFirstRequest = true
             while (running && !socket.isClosed) {
                 inRequest = false
+                socket.soTimeout = if (isFirstRequest) SOCKET_TIMEOUT_MS else IDLE_KEEPALIVE_TIMEOUT_MS
                 val headerBlock = readHeaderBlock(input) ?: break
+                isFirstRequest = false
+                socket.soTimeout = SOCKET_TIMEOUT_MS
                 inRequest = true
                 val parsed = parseHttpRequest(headerBlock)
                 if (parsed == null) {
