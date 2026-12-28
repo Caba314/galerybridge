@@ -2,6 +2,7 @@ import ActivityKit
 import BackgroundTasks
 import Combine
 import CryptoKit
+import Darwin
 import Foundation
 import Network
 import Photos
@@ -333,6 +334,9 @@ final class SyncEngine: ObservableObject {
         isBackgroundTransferMode = false
         backgroundHandoffTask?.cancel()
         backgroundHandoffTask = nil
+        if Self.hasActiveHotspotInterface() {
+            isOnLocalInterface = true
+        }
 
         authorizationStatus = PHPhotoLibrary.authorizationStatus(for: .readWrite)
         registerPhotoLibraryObserverIfAuthorized()
@@ -755,6 +759,9 @@ final class SyncEngine: ObservableObject {
 
         authorizationStatus = PHPhotoLibrary.authorizationStatus(for: .readWrite)
         credentials = KeychainStore.load()
+        if Self.hasActiveHotspotInterface() {
+            isOnLocalInterface = true
+        }
         discovery.start()
         updateSyncingIndicator()
         print("[SyncEngine] triggerBackupFromWidget paired=\(credentials != nil) auth=\(authorizationStatus.rawValue) pending=\(pendingCount) isSyncing=\(isSyncing)")
@@ -1450,6 +1457,9 @@ final class SyncEngine: ObservableObject {
         isBackgroundTransferMode = false
         backgroundHandoffTask?.cancel()
         backgroundHandoffTask = nil
+        if Self.hasActiveHotspotInterface() {
+            isOnLocalInterface = true
+        }
         if let runningTask = syncTask {
             runningTask.cancel()
             previousSyncTask = runningTask
@@ -3637,6 +3647,7 @@ final class SyncEngine: ObservableObject {
             let hasLocalWifi = path.usesInterfaceType(.wifi)
                 || path.usesInterfaceType(.wiredEthernet)
                 || path.availableInterfaces.contains(where: { $0.type == .wifi || $0.type == .wiredEthernet })
+                || Self.hasActiveHotspotInterface()
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 let wasOnLocal = self.isOnLocalInterface
@@ -3718,6 +3729,30 @@ final class SyncEngine: ObservableObject {
         }
         monitor.start(queue: DispatchQueue(label: "com.pixelvault.ios.netmonitor"))
         pathMonitor = monitor
+    }
+
+    private nonisolated static func hasActiveHotspotInterface() -> Bool {
+        var ifaddr: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&ifaddr) == 0, let firstAddr = ifaddr else { return false }
+        defer { freeifaddrs(ifaddr) }
+
+        var ptr: UnsafeMutablePointer<ifaddrs>? = firstAddr
+        while let current = ptr {
+            let iface = current.pointee
+            let flags = Int32(iface.ifa_flags)
+            let isUp = (flags & IFF_UP) != 0
+            let isRunning = (flags & IFF_RUNNING) != 0
+            if isUp, isRunning,
+               let addr = iface.ifa_addr,
+               addr.pointee.sa_family == UInt8(AF_INET) {
+                let name = String(cString: iface.ifa_name)
+                if name.hasPrefix("bridge") {
+                    return true
+                }
+            }
+            ptr = iface.ifa_next
+        }
+        return false
     }
 
     private nonisolated static func loadBoolPreference(forKey key: String, defaultValue: Bool) -> Bool {
