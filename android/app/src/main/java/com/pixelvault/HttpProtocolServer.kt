@@ -409,6 +409,7 @@ class HttpProtocolServer(
                             allowKeepAlive = allowKeepAlive,
                             autoComplete = autoComplete,
                             isTailscale = isTailscale,
+                            isRelayed = relayedRequest,
                         )
                     }
                 }
@@ -642,8 +643,9 @@ class HttpProtocolServer(
         allowKeepAlive: Boolean,
         autoComplete: Boolean = false,
         isTailscale: Boolean = false,
+        isRelayed: Boolean = false,
     ): Boolean {
-        if (!isTailscale && MonthlyTransferQuota.isExceeded(context)) {
+        if (isRelayed && !isTailscale && MonthlyTransferQuota.isExceeded(context)) {
             drainQuietly(bodyStream, PixelVaultStore.MAX_CHUNK_BYTES.toLong() + 64L)
             writeJson(
                 output,
@@ -699,7 +701,7 @@ class HttpProtocolServer(
 
         return when (val result = store.saveChunk(transferId, index, effectiveStream, effectiveLength)) {
             is PixelVaultStore.ChunkSaveResult.Accepted -> {
-                if (!isTailscale && result.newlyWritten && result.bytesWritten > 0L) {
+                if (isRelayed && !isTailscale && result.newlyWritten && result.bytesWritten > 0L) {
                     MonthlyTransferQuota.addBytes(context, result.bytesWritten)
                 }
                 if (autoComplete) {

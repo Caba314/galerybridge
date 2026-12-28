@@ -650,19 +650,23 @@ final class BackgroundTransferCoordinator: NSObject, URLSessionDataDelegate, @un
             }
 
             if httpStatus == 429 {
-                jobsByAssetId.removeValue(forKey: descriptor.assetId)
-                Self.removeFileQuietly(atPath: job.stagingFilePath)
-                cleanupChunkFilesLocked(forTransferId: job.transferId)
-                persistJobsLocked()
-                return .jobFailed(
-                    assetId: job.assetId,
-                    filename: job.filename,
-                    errorMessage: L10n.t(
-                        "Límite mensual de 45 GB alcanzado. Conecta por Tailscale para expandir el límite.",
-                        "Monthly 45 GB limit reached. Connect via Tailscale to expand the limit.",
-                    ),
-                    needsEndpointRefresh: false,
-                )
+                let bodyText = String(data: responseData, encoding: .utf8) ?? ""
+                if bodyText.contains("monthly_quota_exceeded") {
+                    jobsByAssetId.removeValue(forKey: descriptor.assetId)
+                    Self.removeFileQuietly(atPath: job.stagingFilePath)
+                    cleanupChunkFilesLocked(forTransferId: job.transferId)
+                    persistJobsLocked()
+                    return .jobFailed(
+                        assetId: job.assetId,
+                        filename: job.filename,
+                        errorMessage: L10n.t(
+                            "Límite mensual de 45 GB alcanzado. Conecta por Wi-Fi local o Tailscale para transferir sin límite.",
+                            "Monthly 45 GB limit reached. Connect via local Wi-Fi or Tailscale for unlimited transfers.",
+                        ),
+                        needsEndpointRefresh: false,
+                    )
+                }
+                // HTTP 429 too_many_streams is transient backpressure on the Relay — retry with backoff below.
             }
 
             if let nsErr = error as NSError?, nsErr.domain == NSURLErrorDomain, nsErr.code == NSURLErrorCancelled {
@@ -707,7 +711,7 @@ final class BackgroundTransferCoordinator: NSObject, URLSessionDataDelegate, @un
             }
 
             if let idx = descriptor.chunkIndex, job.enqueuedChunks.count < Self.maxRollingChunksPerJob {
-                let isTransientGateway = httpStatus == 502 || httpStatus == 503 || httpStatus == 504
+                let isTransientGateway = httpStatus == 429 || httpStatus == 502 || httpStatus == 503 || httpStatus == 504
                 let backoffSeconds: TimeInterval = isTransientGateway
                     ? min(60.0, pow(2.0, Double(job.retryCount)) * 3.0)
                     : min(30.0, Double(job.retryCount) * 3.0)
