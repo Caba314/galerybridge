@@ -2038,6 +2038,27 @@ final class SyncEngine: ObservableObject {
             if Task.isCancelled { return (nil, nil) }
             let result = await probeCandidate(candidate)
             if let endpoint = result.endpoint {
+                // If we fell back to Relay/Remote while on local Wi-Fi, the /v1/health response
+                // both wakes the receiver's Wi-Fi and returns its fresh DHCP lanIp — try direct LAN now!
+                if isOnLocalInterface && endpoint.routeKind != .lan,
+                   let freshLanHost = self.credentials?.lastKnownLanHost,
+                   !freshLanHost.isEmpty {
+                    let freshLanPort = self.credentials?.lastKnownLanPort ?? 8443
+                    let lanCandidate = DiscoveredPixel(
+                        name: "Pixel (LAN)",
+                        host: freshLanHost,
+                        port: freshLanPort,
+                        pixelId: credentials.pixelId,
+                        alias: endpoint.alias ?? self.credentials?.pixelAlias,
+                        fingerprintPrefix: nil,
+                        routeKind: .lan,
+                    )
+                    let lanResult = await probeCandidate(lanCandidate)
+                    if let lanEndpoint = lanResult.endpoint {
+                        print("[SyncEngine] Auto-promoted from \(endpoint.routeKind.rawValue) to direct LAN (\(freshLanHost):\(freshLanPort))")
+                        return (lanEndpoint, nil)
+                    }
+                }
                 return (endpoint, nil)
             }
             if let error = result.error {
