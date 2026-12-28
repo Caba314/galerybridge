@@ -59,8 +59,8 @@ final class BackgroundTransferCoordinator: NSObject, URLSessionDataDelegate, @un
     static let shared = BackgroundTransferCoordinator()
 
     private static let maxRollingChunksPerJob = 24
-    private static let maxConcurrentChunkTasksPerJob = 6
-    private static let maxRetryAttempts = 4
+    private static let maxConcurrentChunkTasksPerJob = 3
+    private static let maxRetryAttempts = 6
     private static let maxPendingEvents = 128
 
     private let stateQueue = DispatchQueue(label: "com.pixelvault.ios.bgtransfers.state")
@@ -115,7 +115,7 @@ final class BackgroundTransferCoordinator: NSObject, URLSessionDataDelegate, @un
         config.allowsCellularAccess = true
         config.allowsExpensiveNetworkAccess = true
         config.allowsConstrainedNetworkAccess = true
-        config.httpMaximumConnectionsPerHost = 4
+        config.httpMaximumConnectionsPerHost = 2
         config.timeoutIntervalForRequest = 180
         config.timeoutIntervalForResource = 7200
 
@@ -707,7 +707,11 @@ final class BackgroundTransferCoordinator: NSObject, URLSessionDataDelegate, @un
             }
 
             if let idx = descriptor.chunkIndex, job.enqueuedChunks.count < Self.maxRollingChunksPerJob {
-                _ = enqueueChunkLocked(&job, chunkIndex: idx)
+                let isTransientGateway = httpStatus == 502 || httpStatus == 503 || httpStatus == 504
+                let backoffSeconds: TimeInterval = isTransientGateway
+                    ? min(60.0, pow(2.0, Double(job.retryCount)) * 3.0)
+                    : min(30.0, Double(job.retryCount) * 3.0)
+                _ = enqueueChunkLocked(&job, chunkIndex: idx, delaySeconds: backoffSeconds)
             }
             jobsByAssetId[descriptor.assetId] = job
             persistJobsLocked()
@@ -821,7 +825,12 @@ final class BackgroundTransferCoordinator: NSObject, URLSessionDataDelegate, @un
     }
 
     @discardableResult
-    private func enqueueChunkLocked(_ job: inout BackgroundUploadJob, chunkIndex: Int, token: String? = nil) -> Bool {
+    private func enqueueChunkLocked(
+        _ job: inout BackgroundUploadJob,
+        chunkIndex: Int,
+        token: String? = nil,
+        delaySeconds: TimeInterval = 0,
+    ) -> Bool {
         let creds = KeychainStore.load()
         guard let bearerToken = token ?? creds?.accessToken else { return false }
         let resolvedPixelId = job.pixelId ?? creds?.pixelId
@@ -915,6 +924,9 @@ final class BackgroundTransferCoordinator: NSObject, URLSessionDataDelegate, @un
         )
         let task = backgroundSession.uploadTask(with: req, fromFile: fileForUpload)
         task.taskDescription = Self.encodeDescriptor(descriptor)
+        if delaySeconds > 0 {
+            task.earliestBeginDate = Date().addingTimeInterval(delaySeconds)
+        }
         job.enqueuedChunks.insert(chunkIndex)
         job.updatedAt = Date()
         task.resume()

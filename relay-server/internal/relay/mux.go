@@ -34,17 +34,18 @@ var (
 // MuxSession multiplexes concurrent bidirectional byte streams over a single WebSocket connection.
 // Identical 5-byte framing is implemented in Android's RelayTunnelClient.kt.
 type MuxSession struct {
-	ws         *websocket.Conn
-	ctx        context.Context
-	cancel     context.CancelFunc
-	writeMu    sync.Mutex
-	mu         sync.Mutex
-	streams    map[uint32]*MuxStream
-	nextID     atomic.Uint32
-	closed     atomic.Bool
-	closeCh    chan struct{}
-	acceptCh   chan *MuxStream
-	isServer   bool
+	ws           *websocket.Conn
+	ctx          context.Context
+	cancel       context.CancelFunc
+	writeMu      sync.Mutex
+	mu           sync.Mutex
+	streams      map[uint32]*MuxStream
+	nextID       atomic.Uint32
+	lastActivity atomic.Int64
+	closed       atomic.Bool
+	closeCh      chan struct{}
+	acceptCh     chan *MuxStream
+	isServer     bool
 }
 
 func NewMuxClient(ws *websocket.Conn) *MuxSession {
@@ -66,6 +67,7 @@ func newMuxSession(ws *websocket.Conn, isServer bool) *MuxSession {
 		acceptCh: make(chan *MuxStream, 64),
 		isServer: isServer,
 	}
+	s.lastActivity.Store(time.Now().UnixNano())
 	go s.readLoop()
 	go s.pingLoop()
 	return s
@@ -146,23 +148,37 @@ func (s *MuxSession) sendFrame(ftype byte, streamID uint32, payload []byte) erro
 
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
-	ctx, cancel := context.WithTimeout(s.ctx, 30*time.Second)
+	ctx, cancel := context.WithTimeout(s.ctx, 90*time.Second)
 	defer cancel()
 	return s.ws.Write(ctx, websocket.MessageBinary, frame)
 }
 
 func (s *MuxSession) pingLoop() {
-	ticker := time.NewTicker(25 * time.Second)
+	ticker := time.NewTicker(30 * time.Second)
 	defer ticker.Stop()
+	missedPings := 0
 	for {
 		select {
 		case <-ticker.C:
-			ctx, cancel := context.WithTimeout(s.ctx, 10*time.Second)
+			// If we received traffic from the receiver recently, the tunnel is alive;
+			// don't kill an active upload just because its TCP pipe is busy.
+			lastNs := s.lastActivity.Load()
+			if time.Since(time.Unix(0, lastNs)) < 25*time.Second {
+				missedPings = 0
+				continue
+			}
+			ctx, cancel := context.WithTimeout(s.ctx, 30*time.Second)
 			err := s.ws.Ping(ctx)
 			cancel()
 			if err != nil {
-				_ = s.Close()
-				return
+				missedPings++
+				if missedPings >= 2 {
+					_ = s.Close()
+					return
+				}
+			} else {
+				missedPings = 0
+				s.lastActivity.Store(time.Now().UnixNano())
 			}
 		case <-s.closeCh:
 			return
@@ -177,6 +193,7 @@ func (s *MuxSession) readLoop() {
 		if err != nil {
 			return
 		}
+		s.lastActivity.Store(time.Now().UnixNano())
 		if msgType != websocket.MessageBinary || len(data) < muxHeaderSize {
 			continue
 		}
