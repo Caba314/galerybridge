@@ -16,14 +16,14 @@ val releaseKeystoreProps = Properties().apply {
 
 android {
     namespace = "com.pixelvault"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.galerybridge.app"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 33
-        versionName = "1.3.15"
+        targetSdk = 36
+        versionCode = 35
+        versionName = "1.3.17"
     }
 
     buildFeatures {
