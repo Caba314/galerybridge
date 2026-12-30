@@ -47,7 +47,7 @@
 
     body {
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      background: var(--bg);
+      background: radial-gradient(circle at 50% -10%, rgba(56, 189, 248, 0.16), transparent 46%), var(--bg);
       color: var(--text);
       line-height: 1.6;
       -webkit-font-smoothing: antialiased;
@@ -120,7 +120,29 @@
 
     .hero {
       text-align: center;
-      margin-bottom: 48px;
+      margin-bottom: 44px;
+    }
+
+    .hero-icon {
+      width: 84px;
+      height: 84px;
+      border-radius: 22px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: 0 18px 42px rgba(56, 189, 248, 0.24);
+      margin: 0 auto 18px;
+      display: block;
+    }
+
+    .banner-wrap {
+      margin-bottom: 24px;
+    }
+
+    .banner-img {
+      width: 100%;
+      height: auto;
+      border-radius: 20px;
+      border: 1px solid var(--border);
+      display: block;
     }
 
     .pill {
@@ -271,14 +293,18 @@
 
     <main id="main-content">
       <section class="hero">
-        <div class="pill" data-i18n="hero_pill">v1.3.10 · E2EE Encrypted · Lossless</div>
+        <img class="hero-icon" src="assets/icon-512x512.png" alt="Logo oficial de GaleryBridge" />
+        <div class="pill" data-i18n="hero_pill">v1.3.17 · E2EE Encrypted · Lossless</div>
         <h1 data-i18n="hero_title">Your gallery, straight between your devices.</h1>
         <p class="subtitle" data-i18n="hero_sub">
           Turn any spare Android into your private 24/7 lossless photo & video backup bridge — free over local Wi-Fi or anywhere via Zero-Knowledge E2EE Relay.
         </p>
 
         <div class="actions">
-          <a class="btn btn-primary" href="https://github.com/Caba314/galerybridge/releases/latest/download/GaleryBridge-v1.3.10.apk" data-i18n="btn_android">
+          <a class="btn btn-primary" href="https://play.google.com/apps/testing/com.galerybridge.app" target="_blank" rel="noopener" data-i18n="btn_play">
+            Google Play (Beta)
+          </a>
+          <a class="btn btn-secondary" href="https://github.com/Caba314/galerybridge/releases/latest/download/GaleryBridge-v1.3.10.apk" data-i18n="btn_android">
             Download Android / Huawei (.apk)
           </a>
           <a class="btn btn-secondary" href="https://github.com/Caba314/galerybridge/releases/latest/download/GaleryBridge-v1.3.10.ipa" data-i18n="btn_ios">
@@ -307,6 +333,10 @@
         <p class="version-note" data-i18n="version_note">
           Android 8.0+ &amp; Huawei EMUI / HarmonyOS 2–4 (no Google Play required): open the .apk directly · iOS / iPadOS 17+: install the .ipa via SideStore, AltStore, or Sideloadly · HarmonyOS NEXT 5+: native ArkTS app ready (AppGallery coming soon)
         </p>
+      </section>
+
+      <section class="banner-wrap" aria-label="GaleryBridge Banner">
+        <img class="banner-img" src="assets/feature-1024x500.png" alt="GaleryBridge respaldo privado y cifrado entre tus dispositivos" />
       </section>
 
       <section class="showcase" aria-label="GaleryBridge Screenshots">
@@ -406,9 +436,10 @@
         nav_privacy: "Privacidad",
         nav_terms: "Términos",
         nav_refunds: "Reembolsos",
-        hero_pill: "v1.3.10 · Cifrado E2EE · Sin pérdida",
+        hero_pill: "v1.3.17 · Cifrado E2EE · Sin pérdida",
         hero_title: "Tu galería, directo entre tus dispositivos.",
         hero_sub: "Convierte cualquier Android secundario en tu puente privado de respaldo de fotos y videos en calidad 100% original — por Wi-Fi local gratis o mediante Relay cifrado de extremo a extremo.",
+        btn_play: "Probar en Google Play (Beta)",
         btn_android: "Descargar Android / Huawei (.apk)",
         btn_ios: "Descargar iPhone / iPad (.ipa)",
         version_note: "Android 8.0+ y Huawei (EMUI / HarmonyOS 2–4, sin Google Play): instala el .apk directo · iPhone / iPad (iOS 17+): instala el .ipa con SideStore, AltStore o Sideloadly · HarmonyOS NEXT 5+: app nativa ArkTS lista (próximamente en AppGallery)",
@@ -454,9 +485,10 @@
         nav_privacy: "Privacy",
         nav_terms: "Terms",
         nav_refunds: "Refunds",
-        hero_pill: "v1.3.10 · E2EE Encrypted · Lossless",
+        hero_pill: "v1.3.17 · E2EE Encrypted · Lossless",
         hero_title: "Your gallery, straight between your devices.",
         hero_sub: "Turn any spare Android into your private 24/7 lossless photo & video backup bridge — free over local Wi-Fi or anywhere via Zero-Knowledge E2EE Relay.",
+        btn_play: "Join Google Play Beta",
         btn_android: "Download Android / Huawei (.apk)",
         btn_ios: "Download iPhone / iPad (.ipa)",
         version_note: "Android 8.0+ & Huawei (EMUI / HarmonyOS 2–4, no Google Play required): open the .apk directly · iPhone / iPad (iOS 17+): install the .ipa via SideStore, AltStore, or Sideloadly · HarmonyOS NEXT 5+: native ArkTS app ready (AppGallery coming soon)",
