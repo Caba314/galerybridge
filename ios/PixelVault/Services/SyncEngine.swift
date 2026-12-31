@@ -2697,10 +2697,13 @@ final class SyncEngine: ObservableObject {
                 return .handedOffToBackground
             } else {
                 let nsErr = error as NSError
-                if nsErr.domain == "PixelVaultHTTP" && nsErr.code == 429 {
+                let isMonthlyQuotaExceeded = nsErr.domain == "PixelVaultHTTP"
+                    && nsErr.code == 429
+                    && nsErr.localizedDescription.lowercased().contains("monthly_quota_exceeded")
+                if isMonthlyQuotaExceeded {
                     let quotaMsg = L10n.t(
-                        "Límite mensual de 45 GB alcanzado. Conecta por Tailscale para expandir el límite.",
-                        "45 GB monthly limit reached. Connect via Tailscale to expand the limit.",
+                        "Límite mensual de 45 GB alcanzado. Conecta por Wi-Fi local o Tailscale para transferir sin límite.",
+                        "45 GB monthly limit reached. Connect via local Wi-Fi or Tailscale for unlimited transfers.",
                     )
                     working.state = .queued
                     working.lastError = quotaMsg
@@ -2710,14 +2713,15 @@ final class SyncEngine: ObservableObject {
                     statusMessage = quotaMsg
                     return .quotaExceeded
                 }
-                let isTransientRouteError = nsErr.domain == NSURLErrorDomain && [
+                let isTransientRelayBackpressure = nsErr.domain == "PixelVaultHTTP" && nsErr.code == 429
+                let isTransientRouteError = isTransientRelayBackpressure || (nsErr.domain == NSURLErrorDomain && [
                     NSURLErrorNotConnectedToInternet,
                     NSURLErrorNetworkConnectionLost,
                     NSURLErrorCannotConnectToHost,
                     NSURLErrorCannotFindHost,
                     NSURLErrorTimedOut,
                     NSURLErrorDNSLookupFailed,
-                ].contains(nsErr.code)
+                ].contains(nsErr.code))
                 working.state = isTransientRouteError ? .queued : .failed
                 working.lastError = error.localizedDescription
                 working.updatedAt = Date()
@@ -3611,9 +3615,13 @@ final class SyncEngine: ObservableObject {
                 throw CancellationError()
             } catch {
                 let nsErr = error as NSError
+                let isTransient429 = nsErr.domain == "PixelVaultHTTP"
+                    && nsErr.code == 429
+                    && !nsErr.localizedDescription.lowercased().contains("monthly_quota_exceeded")
                 if nsErr.domain == "PixelVaultHTTP",
                    (400...499).contains(nsErr.code),
-                   nsErr.code != 408 {
+                   nsErr.code != 408,
+                   !isTransient429 {
                     throw error
                 }
                 if attempt >= maxAttempts {

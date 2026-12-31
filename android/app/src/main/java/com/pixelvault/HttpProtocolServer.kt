@@ -377,7 +377,8 @@ class HttpProtocolServer(
             }
 
             if (req.method == "POST" && req.path == "/v1/transfers") {
-                return handleBeginTransfer(deviceId, bodyStream, output, allowKeepAlive, isTailscale)
+                val relayedRequest = isRelayed || req.headers["x-pixelvault-relayed"]?.trim() == "1"
+                return handleBeginTransfer(deviceId, bodyStream, output, allowKeepAlive, isTailscale, relayedRequest)
             }
 
             CHUNK_PATH_REGEX.matchEntire(req.path)?.let { match ->
@@ -553,6 +554,7 @@ class HttpProtocolServer(
         output: OutputStream,
         allowKeepAlive: Boolean,
         isTailscale: Boolean = false,
+        isRelayed: Boolean = false,
     ): Boolean {
         val json = readJsonBody(bodyStream)
         if (json == null) {
@@ -596,7 +598,7 @@ class HttpProtocolServer(
             return false
         }
 
-        if (!begin.alreadyReceived && !isTailscale) {
+        if (!begin.alreadyReceived && isRelayed && !isTailscale) {
             val remainingBytes = store.computeRemainingBytes(begin)
             if (remainingBytes > 0L && MonthlyTransferQuota.wouldExceed(context, remainingBytes)) {
                 writeJson(
