@@ -426,33 +426,9 @@ final class SyncEngine: ObservableObject {
     func onAppBackground() async {
         UIApplication.shared.isIdleTimerDisabled = false
         discovery.stop()
-        await inventoryStore.flush()
-        items = await inventoryStore.allItems()
 
-        guard isProPlanActive else {
-            syncTask?.cancel()
-            BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: BackgroundTransferCoordinator.bgProcessingTaskIdentifier)
-            await dismissAllLiveActivitiesImmediately()
-            return
-        }
-
-        let activeBgCount = BackgroundTransferCoordinator.shared.activeAssetIds().count
-        let shouldContinueInBackground = isProPlanActive
-            && credentials != nil
-            && (authorizationStatus == .authorized || authorizationStatus == .limited)
-            && (isForegroundSyncActive || activeBgCount > 0 || (autoSyncEnabled && pendingCount > 0))
-
-        guard shouldContinueInBackground else {
-            if !Activity<PixelVaultSyncAttributes>.activities.isEmpty || liveActivity != nil {
-                await dismissAllLiveActivitiesImmediately()
-            }
-            return
-        }
-
-        scheduleBackgroundProcessingIfNeeded()
-
-        guard allowCellularSync || isOnLocalInterface else { return }
-
+        // Acquire a background task IMMEDIATELY before any awaits so iOS does not suspend us
+        // mid-startup or mid-scan on the very first cold open.
         var bgTaskId = UIBackgroundTaskIdentifier.invalid
         let endBgTask: @MainActor () -> Void = {
             if bgTaskId != .invalid {
@@ -475,8 +451,60 @@ final class SyncEngine: ObservableObject {
                 endBgTask()
                 return
             }
+            defer { endBgTask() }
+
+            // Ensure initial Keychain/inventory startup finished before evaluating Pro & pending queue.
+            await self.startupTask?.value
+            self.credentials = KeychainStore.load()
+            self.authorizationStatus = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+
+            guard self.isProPlanActive else {
+                self.syncTask?.cancel()
+                await self.inventoryStore.flush()
+                self.items = await self.inventoryStore.allItems()
+                BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: BackgroundTransferCoordinator.bgProcessingTaskIdentifier)
+                await self.dismissAllLiveActivitiesImmediately()
+                return
+            }
+
+            let canReadPhotos = self.authorizationStatus == .authorized || self.authorizationStatus == .limited
+            if self.credentials != nil && canReadPhotos {
+                // If cold-launch library scan is still running, wait for it so new photos aren't missed on open #1.
+                var scanWaitTicks = 0
+                while self.isScanning && scanWaitTicks < 80 && !Task.isCancelled {
+                    if UIApplication.shared.backgroundTimeRemaining < 10.0 { break }
+                    scanWaitTicks += 1
+                    try? await Task.sleep(nanoseconds: 100_000_000)
+                }
+                // If we haven't scanned yet and queue looks empty on a quick background exit, scan now.
+                if self.autoSyncEnabled && self.pendingCount == 0 && !self.isForegroundSyncActive
+                    && BackgroundTransferCoordinator.shared.activeAssetIds().isEmpty
+                    && UIApplication.shared.backgroundTimeRemaining > 12.0 {
+                    await self.scanPhotoLibrary()
+                }
+            }
+
+            await self.inventoryStore.flush()
+            self.items = await self.inventoryStore.allItems()
+
+            let activeBgCount = BackgroundTransferCoordinator.shared.activeAssetIds().count
+            let shouldContinueInBackground = self.isProPlanActive
+                && self.credentials != nil
+                && canReadPhotos
+                && (self.isForegroundSyncActive || activeBgCount > 0 || (self.autoSyncEnabled && self.pendingCount > 0))
+
+            guard shouldContinueInBackground else {
+                if !Activity<PixelVaultSyncAttributes>.activities.isEmpty || self.liveActivity != nil {
+                    await self.dismissAllLiveActivitiesImmediately()
+                }
+                return
+            }
+
+            self.scheduleBackgroundProcessingIfNeeded()
+
+            guard self.allowCellularSync || self.isOnLocalInterface else { return }
+
             await self.performBackgroundHandoff()
-            endBgTask()
         }
     }
 
