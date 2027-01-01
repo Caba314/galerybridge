@@ -94,7 +94,7 @@ func (s *Server) Shutdown() {
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		writeJSONError(w, http.StatusMethodNotAllowed, "method_not_allowed")
 		return
 	}
@@ -312,22 +312,6 @@ func (s *Server) handleRelayProxy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if isChunkUpload {
-		incoming := r.ContentLength
-		if incoming < 0 {
-			incoming = 0
-		}
-		if allowed, used, limit := s.quota.Check(pixelID, incoming); !allowed {
-			writeJSON(w, http.StatusTooManyRequests, map[string]any{
-				"error":      "monthly_quota_exceeded",
-				"usedBytes":  used,
-				"limitBytes": limit,
-				"message":    "Límite mensual de 45 GB alcanzado. Conecta por Tailscale para expandir el límite mensual.",
-			})
-			return
-		}
-	}
-
 	stream, release, err := s.hub.OpenStream(pixelID)
 	if err != nil {
 		switch {
@@ -341,6 +325,23 @@ func (s *Server) handleRelayProxy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if isChunkUpload {
+		incoming := r.ContentLength
+		if incoming < 0 {
+			incoming = 0
+		}
+		if allowed, used, limit := s.quota.Check(pixelID, incoming); !allowed {
+			release(0)
+			writeJSON(w, http.StatusTooManyRequests, map[string]any{
+				"error":      "monthly_quota_exceeded",
+				"usedBytes":  used,
+				"limitBytes": limit,
+				"message":    "Límite mensual de 45 GB alcanzado. Conecta por Tailscale para expandir el límite mensual.",
+			})
+			return
+		}
+	}
+
 	var bytesRelayed int64
 	var uploadedChunkBytes int64
 	defer func() {
@@ -351,6 +352,8 @@ func (s *Server) handleRelayProxy(w http.ResponseWriter, r *http.Request) {
 	}()
 
 	_ = stream.SetDeadline(time.Now().Add(s.cfg.StreamTimeout))
+	rc := http.NewResponseController(w)
+	_ = rc.SetReadDeadline(time.Now().Add(s.cfg.StreamTimeout))
 
 	// Cancel the stream if the HTTP client disconnects mid-upload.
 	done := make(chan struct{})
@@ -473,7 +476,7 @@ func writeJSONError(w http.ResponseWriter, status int, code string) {
 }
 
 func (s *Server) handleBillingPortal(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		writeJSONError(w, http.StatusMethodNotAllowed, "method_not_allowed")
 		return
 	}

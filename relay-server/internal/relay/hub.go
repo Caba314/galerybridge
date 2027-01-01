@@ -46,7 +46,7 @@ func NewHub(maxTunnels int, maxStreamsPerPixel int) *Hub {
 		maxTunnels = 2000
 	}
 	if maxStreamsPerPixel <= 0 {
-		maxStreamsPerPixel = 8
+		maxStreamsPerPixel = 16
 	}
 	return &Hub{
 		tunnels:            make(map[string]*TunnelSession),

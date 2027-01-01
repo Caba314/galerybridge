@@ -742,10 +742,17 @@ class MainActivity : Activity() {
                 conn.disconnect()
                 val errCode = runCatching { org.json.JSONObject(body).optString("error", "") }.getOrDefault("")
                 if (code == 403 && errCode == "trial_already_used") {
-                    false to L10n.t(
-                        "Este dispositivo ya usó su prueba gratuita de 30 días. Para continuar con Pro, activa una suscripción de pago.",
-                        "This device has already used its 30-day free trial. To continue with Pro, please activate a paid subscription.",
-                    )
+                    false to if (BuildConfig.IS_PLAY_STORE) {
+                        L10n.t(
+                            "Este dispositivo ya usó su prueba gratuita de 30 días. Para continuar con Pro, activa una clave de licencia.",
+                            "This device has already used its 30-day free trial. To continue with Pro, please activate a license key.",
+                        )
+                    } else {
+                        L10n.t(
+                            "Este dispositivo ya usó su prueba gratuita de 30 días. Para continuar con Pro, activa una suscripción de pago.",
+                            "This device has already used its 30-day free trial. To continue with Pro, please activate a paid subscription.",
+                        )
+                    }
                 } else if (code == 403 && errCode == "device_limit_reached") {
                     false to L10n.t(
                         "Esta licencia alcanzó el límite máximo de 5 dispositivos vinculados.",
@@ -774,16 +781,30 @@ class MainActivity : Activity() {
                         false to L10n.t("Esta licencia no está activa o venció.", "This license is inactive or expired.")
                     }
                 } else {
-                    false to L10n.t(
-                        "No se pudo confirmar el pago. Verifica que el pago en Stripe haya finalizado y que tu clave sea correcta.",
-                        "Could not verify payment. Make sure Stripe checkout completed and your key is correct.",
-                    )
+                    false to if (BuildConfig.IS_PLAY_STORE) {
+                        L10n.t(
+                            "No se pudo verificar la clave de servicio. Verifica que tu clave sea correcta.",
+                            "Could not verify the service key. Make sure your key is correct.",
+                        )
+                    } else {
+                        L10n.t(
+                            "No se pudo confirmar el pago. Verifica que el pago en Stripe haya finalizado y que tu clave sea correcta.",
+                            "Could not verify payment. Make sure Stripe checkout completed and your key is correct.",
+                        )
+                    }
                 }
             } catch (_: Exception) {
-                false to L10n.t(
-                    "Error de conexión al verificar el pago. Comprueba tu internet e inténtalo de nuevo.",
-                    "Connection error while verifying payment. Check your internet and try again.",
-                )
+                false to if (BuildConfig.IS_PLAY_STORE) {
+                    L10n.t(
+                        "Error de conexión al verificar la clave. Comprueba tu internet e inténtalo de nuevo.",
+                        "Connection error while verifying the key. Check your internet and try again.",
+                    )
+                } else {
+                    L10n.t(
+                        "Error de conexión al verificar el pago. Comprueba tu internet e inténtalo de nuevo.",
+                        "Connection error while verifying payment. Check your internet and try again.",
+                    )
+                }
             }
 
             mainHandler.post {
@@ -1039,9 +1060,17 @@ class MainActivity : Activity() {
                     card.addView(OledGlassUi.prominentButton(
                         this,
                         if (onboardingVerifyingLicense) {
-                            L10n.t("Verificando pago...", "Verifying payment...")
+                            if (BuildConfig.IS_PLAY_STORE) {
+                                L10n.t("Verificando clave...", "Verifying key...")
+                            } else {
+                                L10n.t("Verificando pago...", "Verifying payment...")
+                            }
                         } else {
-                            L10n.t("Confirmar pago y continuar", "Confirm payment & continue")
+                            if (BuildConfig.IS_PLAY_STORE) {
+                                L10n.t("Verificar clave y continuar", "Verify key & continue")
+                            } else {
+                                L10n.t("Confirmar pago y continuar", "Confirm payment & continue")
+                            }
                         },
                         OledGlassUi.ACCENT_GREEN,
                     ) {
@@ -2196,24 +2225,26 @@ class MainActivity : Activity() {
             ) {
                 showProConnectionSetupDialog()
             })
-            proCard.addView(OledGlassUi.glassButton(
-                this,
-                L10n.t("Gestionar suscripción / Facturas", "Manage subscription / Billing"),
-                OledGlassUi.TEXT_PRIMARY,
-                OledGlassUi.BORDER_SUBTLE,
-            ) {
-                val portalUri = Uri.parse("https://159-54-142-160.sslip.io/billing/portal").buildUpon().apply {
-                    if (savedProEmail.isNotBlank()) {
-                        appendQueryParameter("email", savedProEmail)
-                    } else {
-                        val tk = receiverStore.getRelayToken().trim()
-                        if (tk.isNotBlank()) appendQueryParameter("key", tk)
+            if (!BuildConfig.IS_PLAY_STORE) {
+                proCard.addView(OledGlassUi.glassButton(
+                    this,
+                    L10n.t("Gestionar suscripción / Facturas", "Manage subscription / Billing"),
+                    OledGlassUi.TEXT_PRIMARY,
+                    OledGlassUi.BORDER_SUBTLE,
+                ) {
+                    val portalUri = Uri.parse("https://159-54-142-160.sslip.io/billing/portal").buildUpon().apply {
+                        if (savedProEmail.isNotBlank()) {
+                            appendQueryParameter("email", savedProEmail)
+                        } else {
+                            val tk = receiverStore.getRelayToken().trim()
+                            if (tk.isNotBlank()) appendQueryParameter("key", tk)
+                        }
+                    }.build()
+                    runCatching {
+                        startActivity(Intent(Intent.ACTION_VIEW, portalUri))
                     }
-                }.build()
-                runCatching {
-                    startActivity(Intent(Intent.ACTION_VIEW, portalUri))
-                }
-            })
+                })
+            }
         }
         container.addView(proCard)
 

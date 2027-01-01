@@ -327,16 +327,18 @@ final class SyncEngine: ObservableObject {
     }
 
     func onAppActive() async {
-        guard !isHandlingAppActive else { return }
-        isHandlingAppActive = true
-        defer { isHandlingAppActive = false }
-
         isBackgroundTransferMode = false
         backgroundHandoffTask?.cancel()
         backgroundHandoffTask = nil
         if Self.hasActiveHotspotInterface() {
             isOnLocalInterface = true
         }
+
+        guard !isHandlingAppActive else { return }
+        isHandlingAppActive = true
+        defer { isHandlingAppActive = false }
+
+        await startupTask?.value
 
         authorizationStatus = PHPhotoLibrary.authorizationStatus(for: .readWrite)
         registerPhotoLibraryObserverIfAuthorized()
@@ -408,12 +410,14 @@ final class SyncEngine: ObservableObject {
                 if !Activity<PixelVaultSyncAttributes>.activities.isEmpty || liveActivity != nil {
                     await dismissAllLiveActivitiesImmediately()
                 }
-                await triggerAutoDeletePromptIfNeeded()
             } else if !isForegroundSyncActive && finalActiveBgIds.isEmpty && (!Activity<PixelVaultSyncAttributes>.activities.isEmpty || liveActivity != nil) && !autoSyncEnabled {
                 await dismissAllLiveActivitiesImmediately()
             }
+            if !isForegroundSyncActive && finalActiveBgIds.isEmpty && !awaitingGooglePhotosItems.isEmpty && (!autoSyncEnabled || pendingCount == 0) {
+                await triggerAutoDeletePromptIfNeeded()
+            }
 
-            if autoSyncEnabled && pendingCount > 0 {
+            if autoSyncEnabled && pendingCount > 0 && UIApplication.shared.applicationState == .active && !isBackgroundTransferMode {
                 startAutoSyncIfIdle()
             } else if !isSyncing && (isOnLocalInterface || allowCellularSync) {
                 Task { _ = await self.checkPixelConnection() }
@@ -2758,9 +2762,12 @@ final class SyncEngine: ObservableObject {
             try? await Task.sleep(nanoseconds: 100_000_000)
         }
 
+        guard !Task.isCancelled, isBackgroundTransferMode else { return }
         await adoptRemainingForegroundTransfers()
+        guard !Task.isCancelled, isBackgroundTransferMode else { return }
 
         if !Task.isCancelled,
+           isBackgroundTransferMode,
            let creds = KeychainStore.load(),
            allowCellularSync || isOnLocalInterface {
             let tlsSession = PinnedTlsSession(
@@ -2781,6 +2788,7 @@ final class SyncEngine: ObservableObject {
                 resolvedEndpoint = resolution.endpoint
             }
 
+            guard !Task.isCancelled, isBackgroundTransferMode else { return }
             if let endpoint = resolvedEndpoint {
                 activeEndpoint = endpoint
                 currentSyncRouteLabel = endpoint.routeKind.rawValue
@@ -2792,6 +2800,7 @@ final class SyncEngine: ObservableObject {
                     relayBaseUrl: endpoint.relayBaseUrl,
                     pixelId: endpoint.pixelId ?? credentials?.pixelId,
                 )
+                guard !Task.isCancelled, isBackgroundTransferMode else { return }
                 let remainingGrace = UIApplication.shared.backgroundTimeRemaining
                 let budget = remainingGrace.isFinite ? max(0, min(20.0, remainingGrace - 5.0)) : 16.0
                 if budget > 1.0 {
@@ -2807,10 +2816,12 @@ final class SyncEngine: ObservableObject {
             }
         }
 
+        guard !Task.isCancelled, isBackgroundTransferMode else { return }
         await inventoryStore.flush()
         items = await inventoryStore.allItems()
         updateSyncingIndicator()
 
+        guard !Task.isCancelled, isBackgroundTransferMode else { return }
         let activeSummaries = BackgroundTransferCoordinator.shared.activeJobSummaries()
         recoverLiveActivityCountersIfNeeded(remainingPending: pendingCount)
         if currentSyncTotalFiles == 0 {
@@ -2818,6 +2829,7 @@ final class SyncEngine: ObservableObject {
         }
         if let firstSummary = activeSummaries.first,
            let item = await inventoryStore.item(for: firstSummary.assetId) {
+            guard !Task.isCancelled, isBackgroundTransferMode else { return }
             statusMessage = "Subiendo en segundo plano (\(activeSummaries.count) activos)..."
             refreshUpcomingFilenames(excludingAssetId: item.assetId)
             await updateLiveActivityForItem(
@@ -2828,6 +2840,7 @@ final class SyncEngine: ObservableObject {
                 force: true,
             )
         }
+        guard !Task.isCancelled, isBackgroundTransferMode else { return }
         publishWidgetSnapshot(forceTimelineReload: true)
         scheduleBackgroundProcessingIfNeeded()
     }
@@ -3139,6 +3152,9 @@ final class SyncEngine: ObservableObject {
                     }
                     publishWidgetSnapshot(forceTimelineReload: true)
                     await reconcileLiveActivityState(lastCompletedFilename: completedFilename, routeLabel: currentSyncRouteLabel)
+                    if !isForegroundSyncActive && BackgroundTransferCoordinator.shared.activeAssetIds().isEmpty {
+                        await triggerAutoDeletePromptIfNeeded()
+                    }
                     return
                 }
             }
@@ -3242,7 +3258,15 @@ final class SyncEngine: ObservableObject {
                     bgTaskId = .invalid
                     lock.unlock()
                     if id != .invalid {
-                        UIApplication.shared.endBackgroundTask(id)
+                        if Thread.isMainThread {
+                            MainActor.assumeIsolated {
+                                UIApplication.shared.endBackgroundTask(id)
+                            }
+                        } else {
+                            DispatchQueue.main.async {
+                                UIApplication.shared.endBackgroundTask(id)
+                            }
+                        }
                     }
                 }
             }

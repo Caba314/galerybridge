@@ -484,23 +484,35 @@ class ReceiverService : Service() {
             if (isDestroyed) return
             val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
             if (pm != null) {
-                val lock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PixelVault::ReceiverWakeLock")
-                lock.setReferenceCounted(false)
-                runCatching { lock.acquire() }
-                wakeLock = lock
+                if (wakeLock == null) {
+                    wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PixelVault::ReceiverWakeLock").apply {
+                        setReferenceCounted(false)
+                    }
+                }
+                if (wakeLock?.isHeld != true) {
+                    runCatching { wakeLock?.acquire() }
+                }
             }
 
             val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
             if (wm != null) {
-                val wLock = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "PixelVault::WifiLock")
-                wLock.setReferenceCounted(false)
-                runCatching { wLock.acquire() }
-                wifiLock = wLock
+                if (wifiLock == null) {
+                    wifiLock = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "PixelVault::WifiLock").apply {
+                        setReferenceCounted(false)
+                    }
+                }
+                if (wifiLock?.isHeld != true) {
+                    runCatching { wifiLock?.acquire() }
+                }
 
-                val mLock = wm.createMulticastLock("PixelVault::MulticastLock")
-                mLock.setReferenceCounted(false)
-                runCatching { mLock.acquire() }
-                multicastLock = mLock
+                if (multicastLock == null) {
+                    multicastLock = wm.createMulticastLock("PixelVault::MulticastLock").apply {
+                        setReferenceCounted(false)
+                    }
+                }
+                if (multicastLock?.isHeld != true) {
+                    runCatching { multicastLock?.acquire() }
+                }
             }
         }
     }

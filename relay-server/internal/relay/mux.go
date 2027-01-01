@@ -243,13 +243,14 @@ func (s *MuxSession) readLoop() {
 
 // MuxStream implements net.Conn over a MuxSession.
 type MuxStream struct {
-	session    *MuxSession
-	id         uint32
-	pr         *io.PipeReader
-	pw         *io.PipeWriter
-	closedOut  atomic.Bool
-	closedIn   atomic.Bool
-	readDead   atomic.Int64
+	session       *MuxSession
+	id            uint32
+	pr            *io.PipeReader
+	pw            *io.PipeWriter
+	closedOut     atomic.Bool
+	closedIn      atomic.Bool
+	deadlineMu    sync.Mutex
+	deadlineTimer *time.Timer
 }
 
 func newMuxStream(session *MuxSession, id uint32) *MuxStream {
@@ -280,6 +281,7 @@ func (st *MuxStream) closeLocal(err error) {
 		_ = st.pw.CloseWithError(err)
 	}
 	st.closedOut.Store(true)
+	st.stopDeadlineTimer()
 }
 
 func (st *MuxStream) Read(p []byte) (int, error) {
@@ -313,8 +315,10 @@ func (st *MuxStream) CloseWrite() error {
 }
 
 func (st *MuxStream) Close() error {
+	st.stopDeadlineTimer()
 	_ = st.CloseWrite()
 	st.closeRemote()
+	st.stopDeadlineTimer()
 	st.session.removeStream(st.id)
 	return nil
 }
@@ -322,19 +326,37 @@ func (st *MuxStream) Close() error {
 func (st *MuxStream) LocalAddr() net.Addr  { return dummyAddr("relay-mux-local") }
 func (st *MuxStream) RemoteAddr() net.Addr { return dummyAddr("relay-mux-remote") }
 
+func (st *MuxStream) stopDeadlineTimer() {
+	st.deadlineMu.Lock()
+	if st.deadlineTimer != nil {
+		st.deadlineTimer.Stop()
+		st.deadlineTimer = nil
+	}
+	st.deadlineMu.Unlock()
+}
+
 func (st *MuxStream) SetDeadline(t time.Time) error {
+	st.deadlineMu.Lock()
+	if st.deadlineTimer != nil {
+		st.deadlineTimer.Stop()
+		st.deadlineTimer = nil
+	}
 	if !t.IsZero() {
 		d := time.Until(t)
 		if d <= 0 {
+			st.deadlineMu.Unlock()
 			st.closeLocal(context.DeadlineExceeded)
-		} else {
-			time.AfterFunc(d, func() {
+			return nil
+		}
+		if !st.closedIn.Load() {
+			st.deadlineTimer = time.AfterFunc(d, func() {
 				if !st.closedIn.Load() {
 					st.closeLocal(context.DeadlineExceeded)
 				}
 			})
 		}
 	}
+	st.deadlineMu.Unlock()
 	return nil
 }
 

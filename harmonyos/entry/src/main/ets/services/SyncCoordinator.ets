@@ -51,6 +51,18 @@ export class SyncCoordinator {
       await BridgeStore.getInstance().setMonthlyQuota(health.monthlyUsedBytes, health.monthlyLimitBytes);
       await BridgeStore.getInstance().setRetentionDays(health.retentionDays);
       callbacks.onQuotaUpdated(health.monthlyUsedBytes, health.monthlyLimitBytes, health.retentionDays);
+      let credsChanged: boolean = false;
+      if (health.lanIp.length > 0 && health.lanIp !== creds.lanHost) {
+        creds.lanHost = health.lanIp;
+        credsChanged = true;
+      }
+      if (health.tailscaleIp.length > 0 && health.tailscaleIp !== creds.remoteHost) {
+        creds.remoteHost = health.tailscaleIp;
+        credsChanged = true;
+      }
+      if (credsChanged) {
+        await BridgeStore.getInstance().saveCredentials(creds);
+      }
     } catch {
       // Proceed with selected route
     }
@@ -89,13 +101,14 @@ export class SyncCoordinator {
         }
 
         const sha256: string = await E2eeCrypto.sha256File(file.fd, fileSize);
+        const assetId: string = assetKey.length > 200 ? `sha256:${sha256}|${fileSize}` : assetKey;
         const mimeType: string = SyncCoordinator.guessMimeType(filename);
         const createdAtIso: string = new Date(stat.mtime > 0 ? stat.mtime * 1000 : Date.now()).toISOString();
 
         const begin: BeginTransferResponse = await BridgeApiClient.beginTransfer(
           route,
           creds.accessToken,
-          assetKey,
+          assetId,
           filename,
           mimeType,
           fileSize,
@@ -104,7 +117,7 @@ export class SyncCoordinator {
         );
 
         if (!begin.alreadyReceived) {
-          const chunkSize: number = Math.min(begin.chunkBytes, route.useRelay ? 2 * 1024 * 1024 : 4 * 1024 * 1024);
+          const chunkSize: number = begin.chunkBytes;
           const totalChunks: number = Math.ceil(fileSize / chunkSize);
           const receivedSet: Set<number> = new Set<number>(begin.receivedChunks);
 
@@ -115,11 +128,30 @@ export class SyncCoordinator {
             const offset: number = chunkIndex * chunkSize;
             const toRead: number = Math.min(chunkSize, fileSize - offset);
             const rawBuf: ArrayBuffer = new ArrayBuffer(toRead);
-            const readLen: number = fs.readSync(file.fd, rawBuf, { offset: offset, length: toRead });
-            if (readLen <= 0) {
+            let bytesReadTotal: number = fs.readSync(file.fd, rawBuf, { offset: offset, length: toRead });
+            if (bytesReadTotal <= 0) {
               throw new Error(`No se pudo leer el fragmento ${chunkIndex}`);
             }
-            const chunkBytes: Uint8Array = new Uint8Array(rawBuf, 0, readLen);
+            let chunkBytes: Uint8Array;
+            if (bytesReadTotal === toRead) {
+              chunkBytes = new Uint8Array(rawBuf, 0, toRead);
+            } else {
+              chunkBytes = new Uint8Array(toRead);
+              chunkBytes.set(new Uint8Array(rawBuf, 0, bytesReadTotal), 0);
+              while (bytesReadTotal < toRead) {
+                const remaining: number = toRead - bytesReadTotal;
+                const tailBuf: ArrayBuffer = new ArrayBuffer(remaining);
+                const readLen: number = fs.readSync(file.fd, tailBuf, {
+                  offset: offset + bytesReadTotal,
+                  length: remaining
+                });
+                if (readLen <= 0) {
+                  throw new Error(`No se pudo leer el fragmento ${chunkIndex}`);
+                }
+                chunkBytes.set(new Uint8Array(tailBuf, 0, readLen), bytesReadTotal);
+                bytesReadTotal += readLen;
+              }
+            }
             await BridgeApiClient.putChunk(
               route,
               creds.accessToken,
@@ -136,6 +168,12 @@ export class SyncCoordinator {
         await store.markCompleted(assetKey, filename, fileSize);
         callbacks.onCompletedCountChanged(store.completedCount());
         uploaded++;
+      } catch (err) {
+        const msg: string = err instanceof Error ? err.message : String(err);
+        if (msg.includes('HTTP_429_QUOTA')) {
+          throw err instanceof Error ? err : new Error(msg);
+        }
+        console.error('GaleryBridge file upload failed (%{public}s): %{public}s', filename, msg);
       } finally {
         if (file !== null) {
           try {
@@ -159,7 +197,12 @@ export class SyncCoordinator {
   }
 
   private static extractFilename(uri: string, index: number): string {
-    const clean: string = decodeURIComponent(uri);
+    let clean: string = uri;
+    try {
+      clean = decodeURIComponent(uri);
+    } catch {
+      clean = uri;
+    }
     const slash: number = clean.lastIndexOf('/');
     const base: string = slash >= 0 ? clean.substring(slash + 1) : clean;
     return base.length > 0 ? base : `media_${Date.now()}_${index}.jpg`;

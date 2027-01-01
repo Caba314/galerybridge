@@ -129,7 +129,7 @@ class RelayTunnelClient(
                 closeAllStreams()
                 if (response?.code == 401 || response?.code == 403) {
                     Log.w(TAG, "Relay license rejected (${response.code}); halting reconnect loop")
-                    stopped.set(true)
+                    stop()
                     runCatching { onUnauthorized() }
                     return
                 }
@@ -154,6 +154,7 @@ class RelayTunnelClient(
 
         when (ftype) {
             FRAME_OPEN -> {
+                if (stopped.get()) return
                 val pipeIn = PipedInputStream(128 * 1024)
                 val pipeOut = PipedOutputStream(pipeIn)
                 streams[streamId] = pipeOut
@@ -170,6 +171,10 @@ class RelayTunnelClient(
                             streams.remove(streamId)?.let { runCatching { it.close() } }
                         }
                     }
+                }.onFailure {
+                    streams.remove(streamId)
+                    runCatching { pipeOut.close() }
+                    runCatching { pipeIn.close() }
                 }
             }
             FRAME_DATA -> {

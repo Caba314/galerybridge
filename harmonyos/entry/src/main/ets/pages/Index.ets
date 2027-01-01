@@ -24,7 +24,7 @@ import { SyncCoordinator } from '../services/SyncCoordinator';
 @Component
 struct Index {
   @StorageProp('isDarkMode') isDarkMode: boolean = true;
-  @StorageProp('appVersion') appVersion: string = '1.3.11';
+  @StorageProp('appVersion') appVersion: string = '1.3.19';
 
   @State currentTab: number = 0;
   @State creds: PairingCredentials | null = null;

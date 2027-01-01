@@ -96,7 +96,7 @@ export class E2eeCrypto {
       const toRead: number = Math.min(bufSize, fileSize - offset);
       const bytesRead: number = fs.readSync(fd, rawBuf, { offset: offset, length: toRead });
       if (bytesRead <= 0) {
-        break;
+        throw new Error(`No se pudo leer el archivo completo para SHA-256 (${offset}/${fileSize})`);
       }
       const slice: Uint8Array = new Uint8Array(rawBuf, 0, bytesRead);
       await md.update({ data: slice });

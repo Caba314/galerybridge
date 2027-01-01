@@ -9,6 +9,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -249,4 +250,224 @@ func TestRelayOfflineAndAuthAndConcurrency(t *testing.T) {
 		}()
 	}
 	wg.Wait()
+}
+
+func TestMuxStreamDeadlineTimerCleanup(t *testing.T) {
+	sess := &MuxSession{
+		ctx:     context.Background(),
+		streams: make(map[uint32]*MuxStream),
+	}
+	sess.closed.Store(true)
+
+	// Test Close() clears deadlineTimer.
+	st := newMuxStream(sess, 1)
+	_ = st.SetDeadline(time.Now().Add(10 * time.Minute))
+	st.deadlineMu.Lock()
+	hasTimer := st.deadlineTimer != nil
+	st.deadlineMu.Unlock()
+	if !hasTimer {
+		t.Fatalf("expected deadlineTimer to be set")
+	}
+
+	// Replacing deadline stops old timer and sets new one; zero time clears it.
+	_ = st.SetDeadline(time.Now().Add(5 * time.Minute))
+	_ = st.SetDeadline(time.Time{})
+	st.deadlineMu.Lock()
+	clearedTimer := st.deadlineTimer == nil
+	st.deadlineMu.Unlock()
+	if !clearedTimer {
+		t.Fatalf("expected deadlineTimer to be nil after zero deadline")
+	}
+
+	_ = st.SetDeadline(time.Now().Add(10 * time.Minute))
+	_ = st.Close()
+	st.deadlineMu.Lock()
+	timerAfterClose := st.deadlineTimer
+	st.deadlineMu.Unlock()
+	if timerAfterClose != nil {
+		t.Fatalf("expected deadlineTimer to be nil after Close()")
+	}
+
+	// Test closeLocal() clears deadlineTimer.
+	st2 := newMuxStream(&MuxSession{streams: make(map[uint32]*MuxStream)}, 2)
+	_ = st2.SetDeadline(time.Now().Add(10 * time.Minute))
+	st2.closeLocal(io.EOF)
+	st2.deadlineMu.Lock()
+	timerAfterCloseLocal := st2.deadlineTimer
+	st2.deadlineMu.Unlock()
+	if timerAfterCloseLocal != nil {
+		t.Fatalf("expected deadlineTimer to be nil after closeLocal()")
+	}
+}
+
+func TestQuotaOfflineNoAllocAndQuotaExceededReleasesStream(t *testing.T) {
+	srv := NewServer(Config{
+		AuthSecret:         "secret-quota",
+		MaxStreamsPerPixel: 1,
+	})
+	ts := httptest.NewServer(srv)
+	defer ts.Close()
+	defer srv.Shutdown()
+
+	// 1. Offline pixel chunk upload must return 503 and NOT allocate an entry in quota.records.
+	req, err := http.NewRequest(
+		http.MethodPut,
+		ts.URL+"/r/pixel-dos-random/v1/transfers/tx-1/chunks/0",
+		bytes.NewReader([]byte("cipher")),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("X-PixelVault-E2EE", "1")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("expected 503 for offline pixel, got %d", resp.StatusCode)
+	}
+	srv.quota.mu.Lock()
+	_, allocated := srv.quota.records["pixel-dos-random"]
+	srv.quota.mu.Unlock()
+	if allocated {
+		t.Fatalf("offline pixelId should not allocate entry in MonthlyQuotaStore")
+	}
+
+	// 2. Connected pixel hitting quota limit must return 429 AND release its active stream slot.
+	const pixelID = "pixel-quota-full"
+	stopPixel := startMockPixelTunnel(
+		t,
+		ts.URL,
+		pixelID,
+		"secret-quota",
+		http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusOK)
+		}),
+	)
+	defer stopPixel()
+
+	srv.quota.Add(pixelID, MonthlyQuotaBytes)
+
+	req2, err := http.NewRequest(
+		http.MethodPut,
+		ts.URL+"/r/"+pixelID+"/v1/transfers/tx-2/chunks/0",
+		bytes.NewReader([]byte("cipher")),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req2.Header.Set("X-PixelVault-E2EE", "1")
+	resp2, err := http.DefaultClient.Do(req2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp2.Body.Close()
+	if resp2.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("expected 429 when quota exceeded, got %d", resp2.StatusCode)
+	}
+
+	// Verify activeStreams slot was released by making a normal /v1/health request with MaxStreamsPerPixel=1.
+	healthResp, err := http.Get(ts.URL + "/r/" + pixelID + "/v1/health")
+	if err != nil {
+		t.Fatal(err)
+	}
+	healthResp.Body.Close()
+	if healthResp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 after quota rejection released stream, got %d", healthResp.StatusCode)
+	}
+	if got := srv.Hub().Stats().ActiveStreams; got != 0 {
+		t.Fatalf("expected 0 active streams, got %d", got)
+	}
+}
+
+func TestHeadHealthAndBillingPortalAndDefaultMaxStreams(t *testing.T) {
+	hub := NewHub(0, 0)
+	if hub.maxStreamsPerPixel != 16 {
+		t.Fatalf("expected default maxStreamsPerPixel=16, got %d", hub.maxStreamsPerPixel)
+	}
+
+	srv := NewServer(Config{
+		StripePortalURL: "https://billing.example.com/p/session",
+	})
+	ts := httptest.NewServer(srv)
+	defer ts.Close()
+	defer srv.Shutdown()
+
+	headHealth, err := http.Head(ts.URL + "/health")
+	if err != nil {
+		t.Fatal(err)
+	}
+	headHealth.Body.Close()
+	if headHealth.StatusCode != http.StatusOK {
+		t.Fatalf("expected HEAD /health 200, got %d", headHealth.StatusCode)
+	}
+
+	noFollowClient := &http.Client{
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	headPortal, err := noFollowClient.Head(ts.URL + "/billing/portal")
+	if err != nil {
+		t.Fatal(err)
+	}
+	headPortal.Body.Close()
+	if headPortal.StatusCode != http.StatusFound {
+		t.Fatalf("expected HEAD /billing/portal 302, got %d", headPortal.StatusCode)
+	}
+}
+
+func TestStalledUploadReadDeadlineReleasesStream(t *testing.T) {
+	srv := NewServer(Config{
+		AuthSecret:         "secret-stall",
+		MaxStreamsPerPixel: 1,
+		StreamTimeout:      120 * time.Millisecond,
+	})
+	ts := httptest.NewServer(srv)
+	defer ts.Close()
+	defer srv.Shutdown()
+
+	const pixelID = "pixel-stall-01"
+	stopPixel := startMockPixelTunnel(
+		t,
+		ts.URL,
+		pixelID,
+		"secret-stall",
+		http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.ReadAll(r.Body)
+			w.WriteHeader(http.StatusOK)
+		}),
+	)
+	defer stopPixel()
+
+	// Open raw TCP connection and send headers promising 1024 bytes, then stall.
+	conn, err := net.Dial("tcp", strings.TrimPrefix(ts.URL, "http://"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+
+	_, err = io.WriteString(conn,
+		"PUT /r/"+pixelID+"/v1/transfers/tx-stall/chunks/0 HTTP/1.1\r\n"+
+			"Host: localhost\r\n"+
+			"X-PixelVault-E2EE: 1\r\n"+
+			"Content-Length: 1024\r\n\r\n"+
+			"partial",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Wait past StreamTimeout for the read deadline to abort the stalled upload.
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if srv.Hub().Stats().ActiveStreams == 0 {
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	if got := srv.Hub().Stats().ActiveStreams; got != 0 {
+		t.Fatalf("expected stalled upload stream to be released (0 activeStreams), got %d", got)
+	}
 }

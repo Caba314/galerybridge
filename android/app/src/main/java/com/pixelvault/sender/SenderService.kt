@@ -194,6 +194,10 @@ class SenderService : Service() {
                 if (activeWifiNetwork == network) {
                     activeWifiNetwork = null
                     PixelTlsClient.preferredLocalWifiNetwork = null
+                    if (!isDestroyed && store.allowCellularSync) {
+                        mainHandler.removeCallbacks(debouncedSyncRunnable)
+                        mainHandler.postDelayed(debouncedSyncRunnable, 2500L)
+                    }
                 }
             }
         }
@@ -724,7 +728,7 @@ class SenderService : Service() {
             UploadOutcome.SUCCESS
         } catch (e: Exception) {
             val rawMsg = e.message.orEmpty()
-            if (rawMsg.contains("HTTP 429") || rawMsg.contains("monthly_quota_exceeded")) {
+            if (rawMsg.contains("monthly_quota_exceeded", ignoreCase = true)) {
                 val quotaMsg = L10n.t(
                     "Límite mensual de 45 GB alcanzado. Conecta por Tailscale para expandir el límite.",
                     "Monthly 45 GB limit reached. Connect via Tailscale to expand your limit.",

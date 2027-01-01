@@ -9,7 +9,7 @@ services:
       STRIPE_PORTAL_URL: "${STRIPE_PORTAL_URL:-}"
       MAX_BODY_MB: "36"
       MAX_TUNNELS: "2000"
-      MAX_STREAMS_PER_PIXEL: "8"
+      MAX_STREAMS_PER_PIXEL: "16"
     expose:
       - "8080"
 

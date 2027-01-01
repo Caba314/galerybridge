@@ -282,6 +282,9 @@ final class BackgroundTransferCoordinator: NSObject, URLSessionDataDelegate, @un
                         job.pixelId = pixelId
                     }
                     job.allowsCellular = allowsCellular
+                    if job.needsEndpointRefresh {
+                        job.retryCount = 0
+                    }
                     job.needsEndpointRefresh = false
                     jobsChanged = true
                 }
@@ -698,7 +701,7 @@ final class BackgroundTransferCoordinator: NSObject, URLSessionDataDelegate, @un
 
             let isNetworkUnreachable = Self.isRouteError(error)
 
-            if isNetworkUnreachable || job.retryCount >= Self.maxRetryAttempts {
+            if isNetworkUnreachable && job.retryCount < Self.maxRetryAttempts {
                 job.needsEndpointRefresh = true
                 jobsByAssetId[descriptor.assetId] = job
                 persistJobsLocked()
@@ -706,7 +709,18 @@ final class BackgroundTransferCoordinator: NSObject, URLSessionDataDelegate, @un
                     assetId: job.assetId,
                     filename: job.filename,
                     errorMessage: errMsg,
-                    needsEndpointRefresh: isNetworkUnreachable || job.retryCount < Self.maxRetryAttempts,
+                    needsEndpointRefresh: true,
+                )
+            } else if job.retryCount >= Self.maxRetryAttempts {
+                jobsByAssetId.removeValue(forKey: descriptor.assetId)
+                Self.removeFileQuietly(atPath: job.stagingFilePath)
+                cleanupChunkFilesLocked(forTransferId: job.transferId)
+                persistJobsLocked()
+                return .jobFailed(
+                    assetId: job.assetId,
+                    filename: job.filename,
+                    errorMessage: errMsg,
+                    needsEndpointRefresh: false,
                 )
             }
 
@@ -775,10 +789,49 @@ final class BackgroundTransferCoordinator: NSObject, URLSessionDataDelegate, @un
                 return nil
             }
 
+            if httpStatus == 429 {
+                let bodyText = String(data: responseData, encoding: .utf8) ?? ""
+                if bodyText.contains("monthly_quota_exceeded") {
+                    jobsByAssetId.removeValue(forKey: descriptor.assetId)
+                    Self.removeFileQuietly(atPath: job.stagingFilePath)
+                    cleanupChunkFilesLocked(forTransferId: job.transferId)
+                    persistJobsLocked()
+                    return .jobFailed(
+                        assetId: job.assetId,
+                        filename: job.filename,
+                        errorMessage: L10n.t(
+                            "Límite mensual de 45 GB alcanzado. Conecta por Wi-Fi local o Tailscale para transferir sin límite.",
+                            "Monthly 45 GB limit reached. Connect via local Wi-Fi or Tailscale for unlimited transfers.",
+                        ),
+                        needsEndpointRefresh: false,
+                    )
+                }
+                job.retryCount += 1
+                job.updatedAt = Date()
+                if job.retryCount < Self.maxRetryAttempts {
+                    submitCompleteTaskLocked(&job, delaySeconds: min(60.0, pow(2.0, Double(job.retryCount)) * 3.0))
+                    jobsByAssetId[descriptor.assetId] = job
+                    persistJobsLocked()
+                    return nil
+                }
+                let errMsg = Self.describeTransferError(error: error, httpStatus: httpStatus, responseData: responseData)
+                jobsByAssetId.removeValue(forKey: descriptor.assetId)
+                Self.removeFileQuietly(atPath: job.stagingFilePath)
+                cleanupChunkFilesLocked(forTransferId: job.transferId)
+                persistJobsLocked()
+                return .jobFailed(
+                    assetId: job.assetId,
+                    filename: job.filename,
+                    errorMessage: errMsg,
+                    needsEndpointRefresh: false,
+                )
+            }
+
             let errMsg = Self.describeTransferError(error: error, httpStatus: httpStatus, responseData: responseData)
             job.retryCount += 1
             job.updatedAt = Date()
             if job.retryCount < Self.maxRetryAttempts && Self.isCompleteVerificationCandidate(error: error, httpStatus: httpStatus) {
+                job.needsEndpointRefresh = true
                 jobsByAssetId[descriptor.assetId] = job
                 persistJobsLocked()
                 return .jobCompleteNeedsVerification(
@@ -937,7 +990,7 @@ final class BackgroundTransferCoordinator: NSObject, URLSessionDataDelegate, @un
         return true
     }
 
-    private func submitCompleteTaskLocked(_ job: inout BackgroundUploadJob) {
+    private func submitCompleteTaskLocked(_ job: inout BackgroundUploadJob, delaySeconds: TimeInterval = 0) {
         let creds = KeychainStore.load()
         guard let token = creds?.accessToken else { return }
         let resolvedPixelId = job.pixelId ?? creds?.pixelId
@@ -979,6 +1032,9 @@ final class BackgroundTransferCoordinator: NSObject, URLSessionDataDelegate, @un
         )
         let task = backgroundSession.uploadTask(with: req, fromFile: completeFileURL)
         task.taskDescription = Self.encodeDescriptor(descriptor)
+        if delaySeconds > 0 {
+            task.earliestBeginDate = Date().addingTimeInterval(delaySeconds)
+        }
         job.completeSubmitted = true
         job.updatedAt = Date()
         task.resume()

@@ -30,7 +30,13 @@ export class BridgeStore {
     if (this.prefs) {
       return;
     }
-    this.prefs = await preferences.getPreferences(context, PREFS_NAME);
+    try {
+      this.prefs = await preferences.getPreferences(context, PREFS_NAME);
+    } catch (err) {
+      console.error('GaleryBridge getPreferences failed: %{public}s', JSON.stringify(err));
+      this.prefs = null;
+      return;
+    }
     const rawCompleted: string = this.getString(KEY_COMPLETED, '[]');
     try {
       const arr: string[] = JSON.parse(rawCompleted) as string[];
@@ -46,32 +52,48 @@ export class BridgeStore {
     if (!this.prefs) {
       return fallback;
     }
-    const val: preferences.ValueType = this.prefs.getSync(key, fallback);
-    return typeof val === 'string' ? val : fallback;
+    try {
+      const val: preferences.ValueType = this.prefs.getSync(key, fallback);
+      return typeof val === 'string' ? val : fallback;
+    } catch {
+      return fallback;
+    }
   }
 
   private getBool(key: string, fallback: boolean): boolean {
     if (!this.prefs) {
       return fallback;
     }
-    const val: preferences.ValueType = this.prefs.getSync(key, fallback);
-    return typeof val === 'boolean' ? val : fallback;
+    try {
+      const val: preferences.ValueType = this.prefs.getSync(key, fallback);
+      return typeof val === 'boolean' ? val : fallback;
+    } catch {
+      return fallback;
+    }
   }
 
   private getNumber(key: string, fallback: number): number {
     if (!this.prefs) {
       return fallback;
     }
-    const val: preferences.ValueType = this.prefs.getSync(key, fallback);
-    return typeof val === 'number' ? val : fallback;
+    try {
+      const val: preferences.ValueType = this.prefs.getSync(key, fallback);
+      return typeof val === 'number' ? val : fallback;
+    } catch {
+      return fallback;
+    }
   }
 
   private async putAndFlush(key: string, value: preferences.ValueType): Promise<void> {
     if (!this.prefs) {
       return;
     }
-    this.prefs.putSync(key, value);
-    await this.prefs.flush();
+    try {
+      this.prefs.putSync(key, value);
+      await this.prefs.flush();
+    } catch (err) {
+      console.error('GaleryBridge putAndFlush failed: %{public}s', JSON.stringify(err));
+    }
   }
 
   loadCredentials(): PairingCredentials | null {
@@ -99,10 +121,14 @@ export class BridgeStore {
     if (!this.prefs) {
       return;
     }
-    this.prefs.deleteSync(KEY_CREDS);
-    this.prefs.deleteSync(KEY_COMPLETED);
-    this.prefs.deleteSync(KEY_RECENT);
-    await this.prefs.flush();
+    try {
+      this.prefs.deleteSync(KEY_CREDS);
+      this.prefs.deleteSync(KEY_COMPLETED);
+      this.prefs.deleteSync(KEY_RECENT);
+      await this.prefs.flush();
+    } catch (err) {
+      console.error('GaleryBridge clearPairing failed: %{public}s', JSON.stringify(err));
+    }
   }
 
   isCompleted(key: string): boolean {
@@ -185,11 +211,15 @@ export class BridgeStore {
     if (!this.prefs) {
       return;
     }
-    this.prefs.putSync(KEY_MONTHLY_USED, Math.max(0, used));
-    if (limit > 0) {
-      this.prefs.putSync(KEY_MONTHLY_LIMIT, limit);
+    try {
+      this.prefs.putSync(KEY_MONTHLY_USED, Math.max(0, used));
+      if (limit > 0) {
+        this.prefs.putSync(KEY_MONTHLY_LIMIT, limit);
+      }
+      await this.prefs.flush();
+    } catch (err) {
+      console.error('GaleryBridge setMonthlyQuota failed: %{public}s', JSON.stringify(err));
     }
-    await this.prefs.flush();
   }
 
   isOnboardingDone(): boolean {

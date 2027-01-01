@@ -21,7 +21,7 @@ func main() {
 	stripePortalURL := os.Getenv("STRIPE_PORTAL_URL")
 	maxBodyMB := envInt("MAX_BODY_MB", 36)
 	maxTunnels := envInt("MAX_TUNNELS", 2000)
-	maxStreams := envInt("MAX_STREAMS_PER_PIXEL", 8)
+	maxStreams := envInt("MAX_STREAMS_PER_PIXEL", 16)
 
 	if authSecret == "" {
 		log.Println("[relay] WARNING: RELAY_AUTH_SECRET is empty (dev mode — accepting any valid pixelId)")
@@ -60,8 +60,8 @@ func main() {
 	log.Println("[relay] shutting down gracefully...")
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	relayServer.Shutdown()
 	_ = httpServer.Shutdown(ctx)
+	relayServer.Shutdown()
 	log.Println("[relay] stopped.")
 }
 

@@ -48,7 +48,11 @@ export class BridgeApiClient {
     if (qIdx < 0) {
       return null;
     }
-    const queryStr: string = trimmed.substring(qIdx + 1);
+    let queryStr: string = trimmed.substring(qIdx + 1);
+    const hashIdx: number = queryStr.indexOf('#');
+    if (hashIdx >= 0) {
+      queryStr = queryStr.substring(0, hashIdx);
+    }
     const pairs: string[] = queryStr.split('&');
     let code: string = '';
     let lanHost: string = '';
@@ -61,8 +65,8 @@ export class BridgeApiClient {
       if (kv.length < 2) {
         continue;
       }
-      const k: string = decodeURIComponent(kv[0]).trim().toLowerCase();
-      const v: string = decodeURIComponent(kv.slice(1).join('=')).trim();
+      const k: string = BridgeApiClient.safeDecodeComponent(kv[0]).trim().toLowerCase();
+      const v: string = BridgeApiClient.safeDecodeComponent(kv.slice(1).join('=')).trim();
       if (v.length === 0) {
         continue;
       }
@@ -94,6 +98,46 @@ export class BridgeApiClient {
     };
   }
 
+  private static safeDecodeComponent(raw: string): string {
+    try {
+      return decodeURIComponent(raw);
+    } catch {
+      return raw;
+    }
+  }
+
+  private static sleepMs(ms: number): Promise<void> {
+    return new Promise<void>((resolve) => {
+      setTimeout(() => {
+        resolve();
+      }, ms);
+    });
+  }
+
+  private static isMonthlyQuotaExceeded(text: string, parsed?: RawJsonRecord): boolean {
+    if (text.includes('monthly_quota_exceeded')) {
+      return true;
+    }
+    if (parsed !== undefined) {
+      const errField: string = parsed.error || '';
+      const msgField: string = parsed.message || '';
+      if (errField.includes('monthly_quota_exceeded') || msgField.includes('monthly_quota_exceeded')) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private static isTransientRetryStatus(responseCode: number, text: string, parsed?: RawJsonRecord): boolean {
+    if (responseCode === 502 || responseCode === 503 || responseCode === 504) {
+      return true;
+    }
+    if (responseCode === 429) {
+      return !BridgeApiClient.isMonthlyQuotaExceeded(text, parsed);
+    }
+    return false;
+  }
+
   private static buildUrl(route: RouteTarget, path: string): string {
     if (route.useRelay && route.relayBaseUrl.length > 0 && route.pixelId.length > 0) {
       const base: string = route.relayBaseUrl.replace(/\/+$/, '');
@@ -110,7 +154,6 @@ export class BridgeApiClient {
     accessToken: string,
     timeoutMs: number
   ): Promise<RawJsonRecord> {
-    const client: http.HttpRequest = http.createHttp();
     const url: string = BridgeApiClient.buildUrl(route, path);
     const headers: Record<string, string> = {
       'Accept': 'application/json'
@@ -122,36 +165,52 @@ export class BridgeApiClient {
       headers['Authorization'] = `Bearer ${accessToken}`;
     }
 
-    try {
-      const resp: http.HttpResponse = await client.request(url, {
-        method: method,
-        header: headers,
-        extraData: bodyJson !== null ? bodyJson : undefined,
-        expectDataType: http.HttpDataType.STRING,
-        connectTimeout: timeoutMs,
-        readTimeout: Math.max(timeoutMs, 15000),
-        remoteValidation: route.useRelay ? 'system' : 'skip'
-      });
-      const text: string = typeof resp.result === 'string' ? resp.result : '';
-      let parsed: RawJsonRecord = {};
-      if (text.length > 0) {
-        try {
-          parsed = JSON.parse(text) as RawJsonRecord;
-        } catch {
-          parsed = {};
+    const retryDelaysMs: number[] = [2000, 4000, 8000];
+    const maxAttempts: number = 4;
+
+    for (let attempt: number = 0; attempt < maxAttempts; attempt++) {
+      const client: http.HttpRequest = http.createHttp();
+      let shouldRetry: boolean = false;
+      try {
+        const resp: http.HttpResponse = await client.request(url, {
+          method: method,
+          header: headers,
+          extraData: bodyJson !== null ? bodyJson : undefined,
+          expectDataType: http.HttpDataType.STRING,
+          connectTimeout: timeoutMs,
+          readTimeout: Math.max(timeoutMs, 15000),
+          remoteValidation: route.useRelay ? 'system' : 'skip'
+        });
+        const text: string = typeof resp.result === 'string' ? resp.result : '';
+        let parsed: RawJsonRecord = {};
+        if (text.length > 0) {
+          try {
+            parsed = JSON.parse(text) as RawJsonRecord;
+          } catch {
+            parsed = {};
+          }
         }
-      }
-      if (resp.responseCode < 200 || resp.responseCode >= 300) {
-        if (resp.responseCode === 429) {
-          throw new Error('HTTP_429_QUOTA');
+        if (resp.responseCode < 200 || resp.responseCode >= 300) {
+          if (resp.responseCode === 429 && BridgeApiClient.isMonthlyQuotaExceeded(text, parsed)) {
+            throw new Error('HTTP_429_QUOTA');
+          }
+          if (attempt < maxAttempts - 1 && BridgeApiClient.isTransientRetryStatus(resp.responseCode, text, parsed)) {
+            shouldRetry = true;
+          } else {
+            const detail: string = parsed.message || parsed.error || text || `HTTP ${resp.responseCode}`;
+            throw new Error(`HTTP ${resp.responseCode}: ${detail}`);
+          }
+        } else {
+          return parsed;
         }
-        const detail: string = parsed.message || parsed.error || text || `HTTP ${resp.responseCode}`;
-        throw new Error(`HTTP ${resp.responseCode}: ${detail}`);
+      } finally {
+        client.destroy();
       }
-      return parsed;
-    } finally {
-      client.destroy();
+      if (shouldRetry) {
+        await BridgeApiClient.sleepMs(retryDelaysMs[attempt]);
+      }
     }
+    throw new Error('HTTP request failed after retries');
   }
 
   static async getHealth(route: RouteTarget, timeoutMs: number = 5000): Promise<HealthResponse> {
@@ -256,18 +315,44 @@ export class BridgeApiClient {
       });
     }
 
+    if (candidates.length === 0) {
+      throw new Error('No hay ruta configurada hacia el receptor');
+    }
+
     for (let i: number = 0; i < candidates.length; i++) {
+      const candidate: RouteTarget = candidates[i];
       try {
-        await BridgeApiClient.getHealth(candidates[i], candidates[i].useRelay ? 8000 : 3500);
-        return candidates[i];
+        const health: HealthResponse = await BridgeApiClient.getHealth(
+          candidate,
+          candidate.useRelay ? 8000 : 3500
+        );
+        if ((candidate.useRelay || candidate.host !== creds.lanHost) &&
+          health.lanIp.length > 0 &&
+          health.lanIp !== creds.lanHost) {
+          const promotedPort: number = health.port > 0
+            ? health.port
+            : (creds.lanPort > 0 ? creds.lanPort : DEFAULT_PORT);
+          const lanCandidate: RouteTarget = {
+            useRelay: false,
+            host: health.lanIp,
+            port: promotedPort,
+            relayBaseUrl: '',
+            pixelId: creds.pixelId,
+            label: 'Wi-Fi local'
+          };
+          try {
+            await BridgeApiClient.getHealth(lanCandidate, 3000);
+            return lanCandidate;
+          } catch {
+            // Fresh LAN IP unreachable; continue using current route
+          }
+        }
+        return candidate;
       } catch {
         // Try next route
       }
     }
-    if (candidates.length > 0) {
-      return candidates[candidates.length - 1];
-    }
-    throw new Error('No hay ruta configurada hacia el receptor');
+    throw new Error('No se pudo conectar con el receptor por Wi-Fi, Tailscale ni nube');
   }
 
   static async beginTransfer(
@@ -296,8 +381,12 @@ export class BridgeApiClient {
       accessToken,
       15000
     );
+    const transferId: string = j.transferId || '';
+    if (transferId.length === 0) {
+      throw new Error('Respuesta inválida del receptor: transferId vacío');
+    }
     return {
-      transferId: j.transferId || '',
+      transferId: transferId,
       chunkBytes: typeof j.chunkBytes === 'number' && j.chunkBytes >= 65536
         ? j.chunkBytes
         : (route.useRelay ? 2 * 1024 * 1024 : 4 * 1024 * 1024),
@@ -315,7 +404,6 @@ export class BridgeApiClient {
     plainBytes: Uint8Array,
     e2eeKeyHex: string
   ): Promise<void> {
-    const client: http.HttpRequest = http.createHttp();
     const url: string = BridgeApiClient.buildUrl(route, `/v1/transfers/${transferId}/chunks/${chunkIndex}`);
     const headers: Record<string, string> = {
       'Authorization': `Bearer ${accessToken}`,
@@ -335,25 +423,49 @@ export class BridgeApiClient {
       bodyBytes.byteOffset + bodyBytes.byteLength
     );
 
-    try {
-      const resp: http.HttpResponse = await client.request(url, {
-        method: http.RequestMethod.PUT,
-        header: headers,
-        extraData: bodyBuffer,
-        expectDataType: http.HttpDataType.STRING,
-        connectTimeout: 30000,
-        readTimeout: 60000,
-        remoteValidation: route.useRelay ? 'system' : 'skip'
-      });
-      if (resp.responseCode === 429) {
-        throw new Error('HTTP_429_QUOTA');
+    const retryDelaysMs: number[] = [2000, 4000, 8000];
+    const maxAttempts: number = 4;
+
+    for (let attempt: number = 0; attempt < maxAttempts; attempt++) {
+      const client: http.HttpRequest = http.createHttp();
+      let shouldRetry: boolean = false;
+      try {
+        const resp: http.HttpResponse = await client.request(url, {
+          method: http.RequestMethod.PUT,
+          header: headers,
+          extraData: bodyBuffer,
+          expectDataType: http.HttpDataType.STRING,
+          connectTimeout: 30000,
+          readTimeout: 60000,
+          remoteValidation: route.useRelay ? 'system' : 'skip'
+        });
+        if (resp.responseCode < 200 || resp.responseCode >= 300) {
+          const msg: string = typeof resp.result === 'string' ? resp.result : '';
+          let parsed: RawJsonRecord = {};
+          if (msg.length > 0) {
+            try {
+              parsed = JSON.parse(msg) as RawJsonRecord;
+            } catch {
+              parsed = {};
+            }
+          }
+          if (resp.responseCode === 429 && BridgeApiClient.isMonthlyQuotaExceeded(msg, parsed)) {
+            throw new Error('HTTP_429_QUOTA');
+          }
+          if (attempt < maxAttempts - 1 && BridgeApiClient.isTransientRetryStatus(resp.responseCode, msg, parsed)) {
+            shouldRetry = true;
+          } else {
+            throw new Error(`Chunk ${chunkIndex} HTTP ${resp.responseCode}: ${msg}`);
+          }
+        } else {
+          return;
+        }
+      } finally {
+        client.destroy();
       }
-      if (resp.responseCode < 200 || resp.responseCode >= 300) {
-        const msg: string = typeof resp.result === 'string' ? resp.result : '';
-        throw new Error(`Chunk ${chunkIndex} HTTP ${resp.responseCode}: ${msg}`);
+      if (shouldRetry) {
+        await BridgeApiClient.sleepMs(retryDelaysMs[attempt]);
       }
-    } finally {
-      client.destroy();
     }
   }
 
