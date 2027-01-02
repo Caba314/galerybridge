@@ -10,6 +10,8 @@ services:
       MAX_BODY_MB: "36"
       MAX_TUNNELS: "2000"
       MAX_STREAMS_PER_PIXEL: "16"
+    volumes:
+      - ./data:/data
     expose:
       - "8080"
 

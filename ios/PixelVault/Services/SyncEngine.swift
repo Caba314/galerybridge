@@ -2706,8 +2706,8 @@ final class SyncEngine: ObservableObject {
                     && nsErr.localizedDescription.lowercased().contains("monthly_quota_exceeded")
                 if isMonthlyQuotaExceeded {
                     let quotaMsg = L10n.t(
-                        "Límite mensual de 45 GB alcanzado. Conecta por Wi-Fi local o Tailscale para transferir sin límite.",
-                        "45 GB monthly limit reached. Connect via local Wi-Fi or Tailscale for unlimited transfers.",
+                        "Límite mensual de 45 GB alcanzado. Conecta por Wi-Fi local o Tailscale para transferir sin cuota mensual.",
+                        "45 GB monthly limit reached. Connect via local Wi-Fi or Tailscale to transfer without a monthly cap.",
                     )
                     working.state = .queued
                     working.lastError = quotaMsg
@@ -2717,7 +2717,7 @@ final class SyncEngine: ObservableObject {
                     statusMessage = quotaMsg
                     return .quotaExceeded
                 }
-                let isTransientRelayBackpressure = nsErr.domain == "PixelVaultHTTP" && nsErr.code == 429
+                let isTransientRelayBackpressure = nsErr.domain == "PixelVaultHTTP" && [429, 502, 503, 504].contains(nsErr.code)
                 let isTransientRouteError = isTransientRelayBackpressure || (nsErr.domain == NSURLErrorDomain && [
                     NSURLErrorNotConnectedToInternet,
                     NSURLErrorNetworkConnectionLost,

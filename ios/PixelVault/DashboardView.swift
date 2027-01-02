@@ -595,8 +595,8 @@ private struct OnboardingCardsView: View {
                                 price: L10n.t("$14.99 / año", "$14.99 / yr"),
                                 badge: L10n.t("Ahorra 16%", "Save 16%"),
                                 detail: L10n.t(
-                                    "1 receptor + emisores ilimitados · 24/7 en segundo plano · Máx. 45 GB/mes (expansible con Tailscale) · Sin anuncios",
-                                    "1 receiver + unlimited senders · 24/7 background · Max 45 GB/mo (expandable via Tailscale) · Ad-free",
+                                    "1 receptor + múltiples emisores · 24/7 en segundo plano · Máx. 45 GB/mes (expansible con Tailscale) · Sin anuncios",
+                                    "1 receiver + multiple senders · 24/7 background · Max 45 GB/mo (expandable via Tailscale) · Ad-free",
                                 ),
                             )
 
@@ -606,8 +606,8 @@ private struct OnboardingCardsView: View {
                                 price: L10n.t("$1.49 / mes", "$1.49 / mo"),
                                 badge: nil,
                                 detail: L10n.t(
-                                    "1 receptor + emisores ilimitados · 24/7 en segundo plano · Máx. 45 GB/mes (expansible con Tailscale) · Sin anuncios",
-                                    "1 receiver + unlimited senders · 24/7 background · Max 45 GB/mo (expandable via Tailscale) · Ad-free",
+                                    "1 receptor + múltiples emisores · 24/7 en segundo plano · Máx. 45 GB/mes (expansible con Tailscale) · Sin anuncios",
+                                    "1 receiver + multiple senders · 24/7 background · Max 45 GB/mo (expandable via Tailscale) · Ad-free",
                                 ),
                             )
 

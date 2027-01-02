@@ -1124,14 +1124,14 @@ class MainActivity : Activity() {
                                 0,
                                 L10n.t("Pro Anual · Ahorra 16%", "Pro Yearly · Save 16%"),
                                 L10n.t("$14.99 / año", "$14.99 / yr"),
-                                L10n.t("1 receptor + emisores ilimitados · 24/7 en segundo plano · Máx. 45 GB/mes (expansible con Tailscale) · Sin anuncios", "1 receiver + unlimited senders · 24/7 background · Max 45 GB/mo (expandable via Tailscale) · Ad-free"),
+                                L10n.t("1 receptor + múltiples emisores · 24/7 en segundo plano · Máx. 45 GB/mes (expansible con Tailscale) · Sin anuncios", "1 receiver + multiple senders · 24/7 background · Max 45 GB/mo (expandable via Tailscale) · Ad-free"),
                                 OledGlassUi.ACCENT_GREEN,
                             ),
                             PlanRow(
                                 1,
                                 L10n.t("Pro Mensual", "Pro Monthly"),
                                 L10n.t("$1.49 / mes", "$1.49 / mo"),
-                                L10n.t("1 receptor + emisores ilimitados · 24/7 en segundo plano · Máx. 45 GB/mes (expansible con Tailscale) · Sin anuncios", "1 receiver + unlimited senders · 24/7 background · Max 45 GB/mo (expandable via Tailscale) · Ad-free"),
+                                L10n.t("1 receptor + múltiples emisores · 24/7 en segundo plano · Máx. 45 GB/mes (expansible con Tailscale) · Sin anuncios", "1 receiver + multiple senders · 24/7 background · Max 45 GB/mo (expandable via Tailscale) · Ad-free"),
                                 OledGlassUi.ACCENT_GREEN,
                             ),
                             PlanRow(
@@ -1237,7 +1237,7 @@ class MainActivity : Activity() {
             }
             val ctaColor = if (onboardingSelectedPlan == 2) OledGlassUi.ACCENT_CYAN else OledGlassUi.ACCENT_GREEN
             col.addView(OledGlassUi.prominentButton(this, ctaLabel, ctaColor) {
-                if (onboardingSelectedPlan == 2) {
+                if (BuildConfig.IS_PLAY_STORE || onboardingSelectedPlan == 2) {
                     DeviceRoleStore.setOnboardingCompleted(this, true)
                     buildCurrentModeUI()
                 } else {
@@ -1728,8 +1728,8 @@ class MainActivity : Activity() {
                     AlertDialog.Builder(this, dialogTheme())
                         .setTitle(L10n.t("Límite del Plan Gratis (2/2)", "Free Plan limit (2/2)"))
                         .setMessage(L10n.t(
-                            "Ya tienes 2 dispositivos emisores vinculados en el Plan Gratis. Desvincula un emisor anterior en Ajustes o activa Pro para vincular emisores ilimitados.",
-                            "You already have 2 paired sender devices on the Free Plan. Unlink an older sender in Settings or upgrade to Pro for unlimited senders.",
+                            "Ya tienes 2 dispositivos emisores vinculados en el Plan Gratis. Desvincula un emisor anterior en Ajustes o activa Pro para vincular múltiples emisores.",
+                            "You already have 2 paired sender devices on the Free Plan. Unlink an older sender in Settings or upgrade to Pro for multiple senders.",
                         ))
                         .setPositiveButton(L10n.t("Ir a Ajustes", "Open Settings")) { _, _ ->
                             selectedTab = AppTab.SETTINGS
@@ -1821,7 +1821,7 @@ class MainActivity : Activity() {
         }
         val valueLabel = TextView(this).apply {
             text = if (isTailscaleRoute) {
-                L10n.t("Tailscale · Sin límite", "Tailscale · Unlimited")
+                L10n.t("Tailscale · Directo", "Tailscale · Direct")
             } else {
                 "$usedGb / $limitGb GB ($pct%)"
             }

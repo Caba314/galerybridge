@@ -663,8 +663,8 @@ final class BackgroundTransferCoordinator: NSObject, URLSessionDataDelegate, @un
                         assetId: job.assetId,
                         filename: job.filename,
                         errorMessage: L10n.t(
-                            "Límite mensual de 45 GB alcanzado. Conecta por Wi-Fi local o Tailscale para transferir sin límite.",
-                            "Monthly 45 GB limit reached. Connect via local Wi-Fi or Tailscale for unlimited transfers.",
+                            "Límite mensual de 45 GB alcanzado. Conecta por Wi-Fi local o Tailscale para transferir sin cuota mensual.",
+                            "Monthly 45 GB limit reached. Connect via local Wi-Fi or Tailscale to transfer without a monthly cap.",
                         ),
                         needsEndpointRefresh: false,
                     )
@@ -699,7 +699,8 @@ final class BackgroundTransferCoordinator: NSObject, URLSessionDataDelegate, @un
                 )
             }
 
-            let isNetworkUnreachable = Self.isRouteError(error)
+            let isGatewayError = httpStatus == 502 || httpStatus == 503 || httpStatus == 504
+            let isNetworkUnreachable = Self.isRouteError(error) || isGatewayError
 
             if isNetworkUnreachable && job.retryCount < Self.maxRetryAttempts {
                 job.needsEndpointRefresh = true
@@ -800,8 +801,8 @@ final class BackgroundTransferCoordinator: NSObject, URLSessionDataDelegate, @un
                         assetId: job.assetId,
                         filename: job.filename,
                         errorMessage: L10n.t(
-                            "Límite mensual de 45 GB alcanzado. Conecta por Wi-Fi local o Tailscale para transferir sin límite.",
-                            "Monthly 45 GB limit reached. Connect via local Wi-Fi or Tailscale for unlimited transfers.",
+                            "Límite mensual de 45 GB alcanzado. Conecta por Wi-Fi local o Tailscale para transferir sin cuota mensual.",
+                            "Monthly 45 GB limit reached. Connect via local Wi-Fi or Tailscale to transfer without a monthly cap.",
                         ),
                         needsEndpointRefresh: false,
                     )

@@ -464,8 +464,8 @@ class HttpProtocolServer(
                     .put(
                         "message",
                         L10n.t(
-                            "El Plan Gratis permite máximo 2 emisores por receptor. Desvincula uno en el receptor o activa GaleryBridge Pro para emisores ilimitados.",
-                            "The Free Plan allows up to 2 senders per receiver. Unlink one on the receiver or upgrade to GaleryBridge Pro for unlimited senders.",
+                            "El Plan Gratis permite máximo 2 emisores por receptor. Desvincula uno en el receptor o activa GaleryBridge Pro para vincular múltiples emisores.",
+                            "The Free Plan allows up to 2 senders per receiver. Unlink one on the receiver or upgrade to GaleryBridge Pro to pair multiple senders.",
                         ),
                     ),
             )

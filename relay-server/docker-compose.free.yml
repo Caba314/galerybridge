@@ -7,7 +7,9 @@ services:
       RELAY_AUTH_SECRET: "${RELAY_AUTH_SECRET:-}"
       MAX_BODY_MB: "36"
       MAX_TUNNELS: "2000"
-      MAX_STREAMS_PER_PIXEL: "8"
+      MAX_STREAMS_PER_PIXEL: "16"
+    volumes:
+      - ./data:/data
     expose:
       - "8080"
 
